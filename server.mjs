@@ -8,7 +8,9 @@ process.env.TZ = process.env.TZ && process.env.TZ !== "UTC" ? process.env.TZ : "
 /* Startfehler verständlich melden, damit man sie im Render-Protokoll sofort findet */
 const stopp = m => { console.error("\n==============================\nRIFFGARTEN STOPP: " + m + "\n==============================\n"); process.exit(1); };
 const { existsSync } = await import("node:fs");
-{ const v = process.versions.node.split(".").map(Number); if (v[0] < 22) stopp(`Node.js ${process.versions.node} ist zu alt. Setze bei Render unter Environment NODE_VERSION auf 22.`); const weg = ["engine.mjs", "db.mjs", "rules.js", "public/index.html", "public/impressum.html", "public/datenschutz.html"].filter(f => !existsSync(new URL("./" + f, import.meta.url))); if (weg.length) stopp("Bei GitHub fehlen diese Dateien neben server.mjs: " + weg.join(", ")); }
+/* Die drei Seiten dürfen im Ordner public oder direkt neben server.mjs liegen */
+const seite = f => [new URL("./public/" + f, import.meta.url), new URL("./" + f, import.meta.url)].find(u => existsSync(u));
+{ const v = process.versions.node.split(".").map(Number); if (v[0] < 22) stopp(`Node.js ${process.versions.node} ist zu alt. Setze bei Render unter Environment NODE_VERSION auf 22.`); const weg = [...["engine.mjs", "db.mjs", "rules.js"].filter(f => !existsSync(new URL("./" + f, import.meta.url))), ...["index.html", "impressum.html", "datenschutz.html"].filter(f => !seite(f))]; if (weg.length) stopp("Bei GitHub fehlen diese Dateien neben server.mjs: " + weg.join(", ")); }
 const { loadGame } = await import("./engine.mjs"), { openDb, Conflict } = await import("./db.mjs");
 /* Leerzeichen, Zeilenumbrüche, Anführungszeichen und mitkopierte Feldnamen entfernen */
 const E = { ...process.env }; for (const k of ["TURSO_URL", "TURSO_TOKEN", "ADMIN_USER", "ADMIN_CODE", "INVITE_CODE"]) if (E[k]) E[k] = E[k].trim().replace(/^[A-Z_]+\s*=\s*/, "").replace(/^["'`]+|["'`]+$/g, "").trim();
@@ -18,7 +20,7 @@ if (E.TURSO_URL && !/:\/\//.test(E.TURSO_URL) && /^[\w.-]+\.turso\.io\/?$/.test(
 const PROD = !!(E.RENDER || E.NODE_ENV === "production"), PORT = +E.PORT || 3000, here = f => new URL(f, import.meta.url);
 if (PROD && !(E.TURSO_URL && E.TURSO_TOKEN)) stopp(`${[!E.TURSO_URL && "TURSO_URL", !E.TURSO_TOKEN && "TURSO_TOKEN"].filter(Boolean).join(" und ")} ist leer. Trag den Wert bei Render unter Environment ein.`);
 const scrypt = promisify(scryptCb), DAY = 864e5, SESS = 30 * DAY, LIST_MAX = 3, OFFER_MAX = 5, MIN_LV = 3, PRICE_MAX = 5_000_000, OFFER_DAYS = 7;
-const html = readFileSync(here("./public/index.html"), "utf8").replace(/\r\n/g, "\n"), game = loadGame(html, readFileSync(here("./rules.js"), "utf8")), SPECIES = new Set(game.species());
+const html = readFileSync(seite("index.html"), "utf8").replace(/\r\n/g, "\n"), game = loadGame(html, readFileSync(here("./rules.js"), "utf8")), SPECIES = new Set(game.species());
 const db = await (async () => {
   for (let i = 1; ; i++) try { return await openDb({ url: E.TURSO_URL, token: E.TURSO_TOKEN, file: E.DB_FILE || new URL("./riffgarten.db", import.meta.url).pathname }); }
   catch (e) { const m = String(e.message || e) + " " + String(e.cause && (e.cause.code || e.cause.message) || "");
@@ -33,7 +35,7 @@ const page = html.replace('<html lang="de">', '<html lang="de" data-online="1">'
 const CSP = `default-src 'none';script-src 'sha256-${createHash("sha256").update(script).digest("base64")}';style-src 'unsafe-inline';img-src 'self' data: blob:;connect-src 'self';base-uri 'none';form-action 'self';frame-ancestors 'none';object-src 'none'`;
 const PLAIN = "default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none';frame-ancestors 'none'";
 const mk = (t, csp) => { const b = Buffer.from(t); return { b, z: gzipSync(b, { level: 9 }), tag: `"${sha(b).slice(0, 24)}"`, csp }; };
-const PAGES = { "/": mk(page, CSP), "/impressum": mk(readFileSync(here("./public/impressum.html"), "utf8"), PLAIN), "/datenschutz": mk(readFileSync(here("./public/datenschutz.html"), "utf8"), PLAIN) };
+const PAGES = { "/": mk(page, CSP), "/impressum": mk(readFileSync(seite("impressum.html"), "utf8"), PLAIN), "/datenschutz": mk(readFileSync(seite("datenschutz.html"), "utf8"), PLAIN) };
 const HEAD = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin", "Permissions-Policy": "camera=(),microphone=(),geolocation=(),payment=()", ...(PROD ? { "Strict-Transport-Security": "max-age=31536000" } : {}) };
 
 /* ---------- Bremsen gegen Ausprobieren und Überlastung ---------- */
