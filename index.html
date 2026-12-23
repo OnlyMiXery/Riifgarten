@@ -700,9 +700,11 @@ const ageBonus=f=>1+Math.min(1,ageDays(f)/CFG.ageBonusDays)*.5;
 const MUTPAY={albino:1,leucht:1.5,gold:2,regen:3};
 const special=f=>!!f.mut||SP[f.sp].r>=2;
 /* Verdienst je halbe Stunde, wenn das Tier satt und zufrieden ist */
-const coinHalf=f=>{const s=special(f),b=CFG.coinHalf[SP[f.sp].r]+(f.mut?MUTPAY[f.mut]:0);return Math.min(s?CFG.coinMaxTop:CFG.coinMax,(s?Math.max(3,b):b)*ageBonus(f)*(f.bc>now()?1.25:1));},coinHour=f=>coinHalf(f)*2;
+const coinHalf=f=>{const s=special(f),b=CFG.coinHalf[SP[f.sp].r]+(f.mut?MUTPAY[f.mut]:0);return Math.min(s?CFG.coinMaxTop:CFG.coinMax,(s?Math.max(3,b):b)*ageBonus(f)*(f.bc>now()?1.25:1));};
 /* volle Münzen, solange es dem Tier ordentlich geht; darunter weniger */
-const happyPay=(f,t)=>clamp(.2+mood(f,t)*1.34,0,1)*(1-phaseOf(f)/4);
+const happyPay=(f,t)=>clamp(.3+mood(f,t)*2,0,1)*(1-phaseOf(f)/4);
+/* Junge Tiere legen schon 1 Münze, ausgewachsene je nach Art mehr */
+const payHalf=(f,t)=>(isAdult(f)?coinHalf(f):1)*happyPay(f,t);
 const perHour=v=>String(Math.round(v*10)/10).replace(".",",");
 const sellOf=f=>Math.min(CFG.sellMax,Math.round(valueOf(f)*CFG.sellShare*(isAdult(f)?1:.4)*(1-phaseOf(f)*.2)));
 const level=()=>{let l=1;while(S.xp>=xpFor(l+1))l++;return l;};
@@ -1776,7 +1778,7 @@ function levelParty(){
 setInterval(()=>{if(S)levelParty();},700);
 /* ---------- Münzen: fallen ins Wasser, sinken und bleiben am Boden liegen ---------- */
 const DROP_MAX=60,GAP=5*MIN;
-const payRate=(f,t)=>coinHour(f)*happyPay(f,t);
+const payRate=(f,t)=>payHalf(f,t)*2;
 let barTop=null;
 /* Höhe, bis zu der eine Münze sinkt. Unter Freundesleiste und Zeitleiste bleibt keine liegen */
 function restY(c){let y=c.y-hAt(S.tanks[S.cur],c.x,c.y);if(barTop){y=Math.min(y,barTop.adm-26);if(c.x>barTop.l-30&&c.x<barTop.r+30)y=Math.min(y,barTop.t-22);}return Math.max(y,V.y+V.hud+90);}
@@ -1785,12 +1787,12 @@ function measureBar(){
   const h=cv.getBoundingClientRect().height||1,k=V.h/h,e=$("friends"),a=$("admin"),wy=p=>V.y+p*k,wx=p=>V.x+p*k,q=e.hidden?null:e.getBoundingClientRect();
   barTop={l:q?wx(q.left):1e9,r:q?wx(q.right):-1e9,t:q?wy(q.top):1e9,adm:a.hidden?1e9:wy(a.getBoundingClientRect().top)};
 }
-function dropCoins(f,t,n){
-  t.drops=t.drops||[];const here=t===S.tanks[S.cur]&&!visit,r=here?rt(f):null,m=Math.min(n,4);
+function dropCoins(f,t,n,lie){
+  t.drops=t.drops||[];const here=!lie&&t===S.tanks[S.cur]&&!visit,r=here?rt(f):null,m=Math.min(n,lie?6:4);
   for(let i=0;i<m;i++){
     const v=Math.floor(n/m)+(i<n%m?1:0);
     if(t.drops.length>=DROP_MAX){pick(t.drops).v+=v;continue;}
-    const y=rnd(730,862),x=clamp((r?r.x:rnd(200,1400))+rnd(-1,1)*(m>1?90:25),V.x+sideX(1)+40,V.x+V.w-sideX(1)-40);
+    const y=rnd(730,862),x=clamp((r?r.x:rnd(200,1400))+(r?rnd(-1,1)*(m>1?90:25):0),V.x+sideX(1)+40,V.x+V.w-sideX(1)-40);
     t.drops.push({id:uid(),f:f.id,x:Math.round(x),y:Math.round(y),v,s:rnd(0,7),p:r?(inBox(f,t)?BOX.y+BOX.h+20:r.y+20)-i*24:null});
   }
 }
@@ -1798,20 +1800,21 @@ function dropCoins(f,t,n){
 const HALF=HOUR/2;
 let lastEarn=0;
 function earn(){
-  const real=Date.now();if(lastEarn&&real-lastEarn>GAP){lastEarn=real;const n=offlinePay();if(n)toast(`${num(n)} Münzen wurden gesammelt, während du weg warst`);hud();return;}
+  const real=Date.now();if(lastEarn&&real-lastEarn>GAP){lastEarn=real;const n=offlinePay();if(n)toast(`${MZ(n)} neu am Boden`);hud();return;}
   lastEarn=real;
   for(const t of S.tanks)for(const f of t.fish){
     if(f.ct>now())f.ct=now();
     /* jedes Tier hat seinen eigenen Takt von 30 Minuten; Bruchteile (1,5) werden für das nächste Mal gemerkt */
-    const from=Math.max(f.ct,f.born+growMs(f)),off=seedOf(f)%1800*1000,last=Math.floor((now()+off)/HALF)*HALF-off,n=(last-from)/HALF;if(n<=0)continue;
-    const w=Math.min(n,CFG.coinCapHours*2)*coinHalf(f)*happyPay(f,t)+(f.cr>0&&f.cr<1?f.cr:0),c=Math.floor(w+1e-6);f.cr=Math.max(0,Math.round((w-c)*100)/100);f.ct=last;if(c>0)dropCoins(f,t,c);
+const off=seedOf(f)%1800*1000,slot=q=>Math.floor((q+off)/HALF),n=slot(now())-slot(f.ct);if(n<1)continue;
+    const w=Math.min(n,CFG.coinCapHours*2)*payHalf(f,t)+(f.cr>0&&f.cr<1?f.cr:0),c=Math.floor(w+1e-6);f.cr=Math.max(0,Math.round((w-c)*100)/100);f.ct=now();if(c>0)dropCoins(f,t,c);
   }
 }
-/* Spiel war zu: die Hälfte des Verdienstes kommt direkt aufs Konto */
+/* Spiel war zu: die Hälfte des Verdienstes liegt beim Wiederkommen am Boden und wird selbst aufgehoben */
 function offlinePay(){
-  let n=S.part||0;for(const t of S.tanks)for(const f of t.fish){const e=now()-Math.max(f.ct,f.born+growMs(f));if(e<=0){f.ct=now();continue;}n+=Math.min(e/HOUR,CFG.coinCapHours)*payRate(f,t)*CFG.offlineShare;f.ct=now();}
-  const c=Math.floor(n+1e-6);S.part=Math.max(0,n-c);S.coins+=c;return c;
+  let a=S.part||0,n=0;for(const t of S.tanks)for(const f of t.fish){const e=Math.max(0,now()-f.ct);a+=Math.min(e/HOUR,CFG.coinCapHours)*payRate(f,t)*CFG.offlineShare;f.ct=now();const c=Math.floor(a+1e-6);if(c>0){a=Math.max(0,a-c);n+=c;dropCoins(f,t,c,true);}}
+  S.part=a;return n;
 }
+const lying=()=>S.tanks.reduce((a,t)=>a+(t.drops||[]).reduce((b,c)=>b+c.v,0),0),MZ=n=>n===1?"1 Münze liegt":num(n)+" Münzen liegen";
 /* Nach dem Laden: alte Spielstände bekommen ihr angesammeltes Geld noch voll auf den Boden */
 function settle(){
   for(const t of S.tanks)t.drops=(Array.isArray(t.drops)?t.drops:[]).filter(c=>c&&[c.x,c.y,c.v].every(Number.isFinite)&&c.v>0).slice(0,DROP_MAX).map(c=>({id:/^\w{4,16}$/.test(c.id)?c.id:uid(),f:c.f,x:c.x,y:c.y,v:Math.floor(c.v)||1,s:+c.s||0,p:null}));
@@ -1827,7 +1830,9 @@ function grab(){
   for(const c of l.slice())if(Math.hypot(c.x+swayOf(c)-mouse.x,(c.p??c.y)-mouse.y)<coinR(c)+m){take(c);n++;}
   if(n){snd(880,.1);hud();}return n;
 }
-function take(c){const l=S.tanks[S.cur].drops;l.splice(l.indexOf(c),1);S.coins+=c.v;gain("coin");pop(c.x,(c.p??c.y)-24,"+"+c.v);}
+/* Münze aus ihrem Becken nehmen; true = man sieht sie gerade */
+function unDrop(c){for(const t of S.tanks){const i=(t.drops||[]).indexOf(c);if(i>=0){t.drops.splice(i,1);return t===S.tanks[S.cur];}}return false;}
+function take(c){const see=unDrop(c);S.coins+=c.v;gain("coin");if(see)pop(c.x,(c.p??c.y)-24,"+"+c.v);}
 const swayOf=c=>c.p!=null&&c.p<restY(c)?Math.sin((c.t||0)*1.9+c.s)*16:0;
 let coinImg=null;
 function coinSprite(){
@@ -2468,7 +2473,7 @@ function fishCard(f){
   <p class="muted" style="margin-bottom:4px">Satt: ${Math.round(fo)} %</p><div class="meter"><i style="width:${fo}%"></i></div>
   <p><b>${phaseOf(f)?`Krank, Phase ${phaseOf(f)} von 4: ${ILL[phaseOf(f)]}`:"Gesund"}</b>${phaseOf(f)&&own?`<br><span class="muted">${phOk(S.tanks[S.cur])?"Das Wasser ist gut. Gesund in etwa "+dur(f.ill/CFG.healPerDay*24*HOUR):"Bleibt das Wasser schlecht, kann er in "+dur((4-f.ill)/CFG.illMax*24*HOUR)+" sterben"}.</span>`:""}</p>
   <p class="muted">Passendes Futter: ${isBot(f)?"Algenflocken oder grobe Pellets":g<.5||SP[f.sp].size<80?"feine Flocken":"grobe Pellets"}${f.bc>now()?`<br>Münzbonus noch ${dur(f.bc-now())}`:""}${f.bb>now()?`<br>Zuchtbonus noch ${dur(f.bb-now())}`:""}</p>
-  <p class="muted">${g<1?"Wird erwachsen in "+dur(growMs(f)*(1-g)):`Erwachsen, bringt ${perHour(coinHalf(f)*(own?happyPay(f,S.tanks[S.cur]):1))} Münzen je halbe Stunde (Altersbonus ${Math.round((ageBonus(f)-1)*100)} %)`}${f.par?". Eltern: "+f.par.map(esc).join(" und "):""}</p>
+  <p class="muted">${g<1?"Wird erwachsen in "+dur(growMs(f)*(1-g))+" und bringt bis dahin 1 Münze je halbe Stunde":`Erwachsen, bringt ${perHour(coinHalf(f)*(own?happyPay(f,S.tanks[S.cur]):1))} Münzen je halbe Stunde (Altersbonus ${Math.round((ageBonus(f)-1)*100)} %)`}${f.par?". Eltern: "+f.par.map(esc).join(" und "):""}</p>
   <div class="row"><button class="btn alt" data-act="close">Fertig</button>${own?`<button class="btn soft" data-act="asksell" data-v="${f.id}">Verkaufen: ${num(sellOf(f))}</button>`+others.map(([t,i])=>`<button class="btn soft" data-act="move" data-v="${f.id}:${i}">Nach ${esc(t.name)}</button>`).join(""):""}</div>`);
 }
 function addDeco(k){const t=S.tanks[S.cur],d=mkDeco(k,rnd(400,1200),rnd(775,860));t.deco.push(d);selDeco=d.id;hit("deco");panel=null;show();act.tool("edit");toast("Zieh die Deko mit der Maus an ihren Platz");}
@@ -2478,7 +2483,7 @@ const act={
  open(v){if(v==="nb")mixNb();panel=v;show();$("panel").scrollTop=0;},tog(v){act.tool(tool===v?"hand":v);},edit(){panel=null;show();act.tool("edit");toast("Zieh die Deko mit der Maus an ihren Platz");},menu(){if(panel)act.shut();else act.open("menu");},shut(){panel=null;show();},close(){$("dlg").hidden=true;$("dlg").innerHTML="";if(panel)show();},tab(v){tab=v;$("panel").scrollTop=0;show();},
  tool(v){if(visit&&(v==="edit"||v==="sandp"||v==="cut"))return;if(tool==="sandp"&&v!=="sandp"&&mouse.down)sandDone();if(tool==="edit"&&v!=="edit"&&!ghHint&&ghosts().length&&!VOR.some(d=>d.wait)){ghHint=true;toast("Deine Vorschau ist gemerkt. Du siehst sie wieder unter Menü, Einrichten.",4200);}tool=v;if(v!=="edit")selDeco=null;bars();decoBar();},
  tank(v){S.cur=+v;flakes=[];held=null;sandUndo=[];selDeco=null;bars();decoBar();if(panel)show();},
- collect(){if(visit)return;let n=0;for(const c of (S.tanks[S.cur].drops||[]).slice()){n+=c.v;take(c);}if(n)snd(880,.12);toast(n?`${num(n)} Münzen aufgehoben`:"Gerade liegt hier kein Geld");},
+ collectall(){act.close();act.collect();},collect(){if(visit)return;let n=0;for(const c of S.tanks.flatMap(t=>t.drops||[])){n+=c.v;take(c);}if(n)snd(880,.12);toast(n?`${num(n)} Münzen aufgehoben`:"Gerade liegt hier kein Geld");},
  buyFish(k){const t=S.tanks[S.cur];if(!SP[k].lv||SP[k].lv>level())return;if(!fits(t,k))return toast(SP[k].bot?"Hier ist kein Platz mehr für Bodentiere":"Dieses Becken ist voll");if(!pay(SP[k].v))return;t.fish.push(mkFish(k));discover(k);gain("fish");hit("buy");toast(`${SP[k].n} ist jetzt bei dir eingezogen`);show();},
  ghost(k){if(addGhost(k))toast("Nur Vorschau: Zieh sie an ihren Platz");},
  ghdel(){const d=selGhost();VOR=VOR.filter(q=>q!==d);selDeco=null;decoBar();},ghclear(){const l=ghosts();VOR=VOR.filter(d=>!l.includes(d));selDeco=null;decoBar();},ghshop(){selDeco=null;tab="deco";act.tool("hand");act.open("shop");},
@@ -3048,7 +3053,7 @@ if(ONLINE){
   growAlgae=t=>{if(!Number.isFinite(t.ph))t.ph=7.2;t.pt=t.at=now();t.n=loadN(t);};
   gain=(k,x,y)=>{if(x!=null)pop(x,y,"+"+XP[k][1]+" EP","#a8dcff");const e=$("lvl");e.classList.remove("bump");void e.offsetWidth;e.classList.add("bump");};
   eat=(f,r,k)=>{const e=digest(f,k);if(e)pop(r.x,r.y-50,e,"#bff5d8");snd(420+Math.random()*160,.06);gain(visit?"help":"feed",r.x,r.y-(e?86:50));if(visit)NET.help([f.id,k]);else NET.op({o:"eat",f:f.id,k});hud();if(visit)visitBox();};
-  take=c=>{const l=S.tanks[S.cur].drops;l.splice(l.indexOf(c),1);S.coins+=c.v;pop(c.x,(c.p??c.y)-24,"+"+c.v);NET.op({o:"take",ids:[c.id]});};
+  take=c=>{const see=unDrop(c);S.coins+=c.v;if(see)pop(c.x,(c.p??c.y)-24,"+"+c.v);NET.op({o:"take",ids:[c.id]});};
   const arg={buyTank:0,breed:0,mute:0,frfold:0};
   for(const n of["buyFish","buyDeco","place","sand","buyTank","breed","hatch","sell","buyFood","buyMed","bury","mkbuy"])act[n]=v=>{NET.op({o:"act",n,v:n in arg?undefined:v},1);if(n==="buyDeco"||n==="place")NET.after=()=>{const d=S.tanks[S.cur].deco.at(-1);panel=null;show();act.tool("edit");selDeco=d&&d.id;decoBar();toast("Zieh die Deko mit der Maus an ihren Platz");};};
   for(const n of["tank","bg","light","sandall","sel","move","fsel","mute","frfold","ph"]){const f=act[n];act[n]=v=>{if(n==="tank")leave();f(v);NET.op({o:"act",n,v:n in arg?undefined:n==="tank"?+v:v});};}
@@ -3149,8 +3154,8 @@ function greet(){
     let x="";if(away>20*HOUR){const n=S.nb.find(n=>n.id===pick(S.fr))||pick(S.nb);if(n)for(const t of S.tanks){growAlgae(t);t.algae.splice(0,3);for(const f of t.fish)setFood(f,foodOf(f)+15);}if(n)x=`<p>${esc(n.name)} war zu Besuch und hat ein wenig geholfen.</p>`;}
     paid=settle();const lie=S.tanks.reduce((a,t)=>a+t.drops.reduce((b,c)=>b+c.v,0),0),[h,a]=openWork(),e=S.nests.filter(n=>now()>=n.t).length,sick=S.tanks.reduce((a,t)=>a+t.fish.filter(phaseOf).length,0),dn=S.tanks.flatMap(t=>(t.dead||[]).filter(f=>!f.told));
     dn.forEach(f=>f.told=1);if(dn.length)x+=`<p><b>Gestorben:</b> ${dn.map(f=>esc(f.name)).join(", ")}. Das Wasser war zu lange schlecht.</p>`;if(sick)x+=`<p><b>${sick===1?"Ein Fisch ist":sick+" Fische sind"} krank.</b> Prüf den pH-Wert.</p>`;
-    dialog(`<h2>Schön, dass du wieder da bist!</h2>${x}<p><b>${num(paid)} Münzen</b> wurden für dich gesammelt.${lie?` Am Boden liegen noch <b>${num(lie)}</b>.`:""}<br>${h} hungrige Fische, ${a} Algen${e?`, <b>${e===1?"ein Ei ist":e+" Eier sind"} bereit</b>`:""}.</p><button class="btn" data-act="close">Zum Aquarium</button>`);}
-  else{paid=settle();if(paid)toast(`${num(paid)} Münzen wurden gesammelt, während du weg warst`);}
+    dialog(`<h2>Schön, dass du wieder da bist!</h2>${x}<p>${lie?`<b>${MZ(lie)}</b> am Boden. Heb alles auf einmal auf oder tippe die Münzen einzeln an.<br>`:""}${h} hungrige Fische, ${a} Algen${e?`, <b>${e===1?"ein Ei ist":e+" Eier sind"} bereit</b>`:""}.</p>${lie?`<div class="row"><button class="btn" data-act="collectall">Alle Münzen aufheben</button><button class="btn alt" data-act="close">Zum Aquarium</button></div>`:`<button class="btn" data-act="close">Zum Aquarium</button>`}`);}
+  else{paid=settle();if(paid)toast(`${MZ(paid)} neu am Boden`);}
 }
 const WELCOME=()=>dialog(`<h2>Willkommen im Riffgarten!</h2><p>Drei kleine Fische warten auf dich, und sie haben Hunger. Links kannst du füttern und putzen. Deine Fische lassen ab und zu Münzen fallen, die du am Boden aufhebst. Alles andere steckt unten links im Menü.</p><p>Füttere und putze, sammle Münzen und kreuze deine Fische, um neue Arten zu entdecken.</p><button class="btn" data-act="close">Los geht’s</button>`);
 if(!SRV){
