@@ -306,7 +306,7 @@ input[type=text]{background:var(--card);border:1px solid var(--line);border-radi
 #plan[hidden]{display:none}#plan p{margin:0 0 8px}#plan .row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0}#plan small{display:block;margin-top:8px;color:#c3d6d8}#plan .btn{border-radius:18px;background:#ffffff24;color:#fff;border:0}#plan .btn.go{background:linear-gradient(#e4593c,#c23a22)}#plan .btn:disabled{opacity:.6}#plan .lnk{color:#a8dcff}
 #panel .item canvas[data-deco]{touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}#panel{overscroll-behavior:contain}
 @media(max-width:600px){#plan{max-width:calc(100vw - 96px);left:auto;right:8px;transform:none;padding:8px}}
-#sandbar .md{margin-bottom:9px;justify-content:center}#sandbar .md button{font-weight:700}
+#sandbar .md{margin:0 0 9px;justify-content:center;width:auto;height:auto;border-radius:0;background:none;box-shadow:none}#sandbar .md button{font-weight:700}
 #sandbar{position:fixed;left:50%;top:calc(var(--hud) + 8px);transform:translateX(-50%);z-index:5;width:max-content;max-width:calc(100vw - 210px);padding:10px 14px;background:rgb(var(--tb)/.86);border:1px solid #ffffff33;border-radius:20px;color:#fff;box-shadow:0 10px 30px #02141b80}
 #sandbar p{margin:8px 0 0;text-align:center;font-size:13px;color:#dbe8ea}
 #sandbar .sws{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}
@@ -451,6 +451,13 @@ h1,h2,h3{font-family:RG,"Segoe UI",sans-serif;font-weight:700;letter-spacing:-.0
 .zk{width:126px;height:86px;border-radius:16px;border:2px solid #ffffff4d;background:linear-gradient(#ffffff2e,#ffffff14),rgb(var(--ta));text-align:center;overflow:hidden}.zb .zk{position:absolute}.zk canvas{display:block;width:100%;height:56px;margin-top:3px}.zk b{display:block;padding:0 4px;font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .z1{border-color:#7fe3a0}.z2{border-color:#8cc6ff}.z3{border-color:#dba6ff}.z4{border-color:#ffc766}#dlg .zb+h3{margin:14px 0 8px}.zl+.row{margin-top:14px}.zl{display:flex;flex-wrap:wrap;gap:8px}
 .lau{display:grid;gap:6px;font-size:14px;margin:12px 0}.lau input{width:100%;height:30px;accent-color:#e8a91c;padding:0}
+/* Kreativmodus */
+#krea{display:flex;align-items:center;gap:7px;padding:7px 8px 7px 18px;border-radius:26px;pointer-events:auto;color:#fff;border:2px solid transparent;background:var(--scale) padding-box,radial-gradient(120% 90% at 50% -20%,rgb(var(--tg)/.42),#0000 70%) padding-box,linear-gradient(rgb(var(--ta)),rgb(var(--tb))) padding-box,var(--brass) border-box;box-shadow:var(--sh);max-width:calc(100vw - 20px);box-sizing:border-box}
+#krea>b{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:6px}#krea .btn{padding:8px 13px;white-space:nowrap}.tauch #krea{display:none}#krea .btn.soft{color:#fff;background:linear-gradient(#ffffff3b,#ffffff1c);box-shadow:inset 0 1px 0 #ffffff59,0 3px 0 #0000004d}#krea .btn:disabled{opacity:.45}#krea svg{width:18px;height:18px;display:block}
+body.krea #cap,body.krea #goal,body.krea #visit{display:none}body.krea #deco{flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 200px);box-sizing:border-box}
+.krl>div{border:1px solid #ffffff2b;border-radius:16px;overflow:hidden;background:#ffffff14}.krl>div.on{border-color:#ffd24a}.krl .row{justify-content:center;gap:6px;margin:0;padding:0 6px 10px;flex-wrap:wrap}.krl .btn{padding:6px 10px;font-size:13px}
+.krs{display:flex;flex-direction:column;gap:9px;margin-top:12px}.krul{text-align:left;margin:8px 0;padding-left:20px}.krul li{margin:4px 0}.krch{display:flex;gap:10px;text-align:left;align-items:flex-start;margin:10px 0;cursor:pointer}.krch input{width:22px;height:22px;flex:none;margin:0}
+@media(max-width:600px){#krea{gap:5px;padding:5px 6px}#krea>b{display:none}#krea .btn{padding:8px 9px;font-size:13px}body.krea #deco{left:auto;right:8px;transform:none;max-width:calc(100vw - 100px);padding:6px;gap:5px}body.krea #deco .btn{padding:7px 9px;font-size:13px}.krl{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -3884,6 +3891,172 @@ if(!SRV){
  const f=VIEW.set;VIEW.set=()=>{const[t,h]=f();return[t,h.replace(/<div class="row"><button class="btn alt" data-act="mute">.*?<\/div>/,`<h3>Klang</h3><div class="row"><button class="btn alt" data-act="musik">Musik ${OPT.musik?"ausschalten":"einschalten"}</button><button class="btn alt" data-act="mute">Geräusche ${S.mute?"einschalten":"ausschalten"}</button></div>${OPT.musik?`<label class="lau"><span>Lautstärke der Musik</span><input id="laut" type="range" min="5" max="100" step="5" value="${OPT.laut}"></label>`:""}`)];};
 }
 Object.assign(act,{gbseen(){S.gn=0;}});
+/* =====================================================================
+   KREATIVMODUS: Becken frei entwerfen. Alles ist kostenlos und offen.
+   Der echte Spielstand liegt so lange unberührt zur Seite, der Server
+   bekommt davon nichts mit. Erst "Einbauen" kauft und stellt wirklich auf.
+   ===================================================================== */
+let KR=null;
+if(!SRV){
+const KK="riffgarten-layouts",KD="riffgarten-entwurf",KMAX=24,KDEC=120,CATS=[["p","Pflanzen"],["k","Korallen"],["s","Steine"],["d","Schmuck"],["l","Leuchtendes"],["w","Wand-Sticker"]];
+const kGet=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d;}catch(e){return d;}},kSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){return false;}};
+const r1=(v,n=10)=>Math.round(v*n)/n,has=(o,k)=>typeof k==="string"&&Object.hasOwn(o,k);
+/* Layout = nur Aussehen, keine Fische und keine Münzen */
+const kOf=t=>{return{bg:t.bg,light:has(LIGHT,t.light)?t.light:"tag",sand:t.sand,sp:t.sp||"",sh:t.sh||"",d:t.deco.map(d=>[d.k,Math.round(d.x),Math.round(d.y),r1(d.s,100),d.flip?1:0])};};
+/* Fremde oder alte Daten streng prüfen, bevor sie benutzt werden */
+function kClean(l){
+  if(!l||typeof l!=="object"||!Array.isArray(l.d))return null;const grid=(s,n,m)=>{if(typeof s!=="string"||s.length!==n)return"";for(let i=0;i<n;i++){const c=s.charCodeAt(i)-48;if(c<0||c>m)return"";}return s;};
+  const o={bg:has(BG,l.bg)?l.bg:"lagune",light:has(LIGHT,l.light)?l.light:"tag",sand:has(SAND,l.sand)?l.sand:"gelb",sp:grid(l.sp,GW*GH,SK.length),sh:grid(l.sh,HW*HH,HMAX/4),d:[]};let w=0;
+  for(const q of l.d.slice(0,KDEC)){if(!Array.isArray(q)||!has(DECO,q[0])||![q[1],q[2],q[3]].every(Number.isFinite))continue;const d={k:q[0],x:q[1],y:q[2],s:clamp(q[3],.5,1.9)};if(isWand(d)){if(++w>WAND_MAX)continue;wandFit(d);}else{d.x=clamp(d.x,60,1540);d.y=clamp(d.y,725,890);}o.d.push([d.k,Math.round(d.x),Math.round(d.y),d.s,q[4]?1:0]);}
+  return o;
+}
+const kList=()=>{const l=kGet(KK,[]);return Array.isArray(l)?l.map(q=>{const l=q&&kClean(q.l);return l&&{id:String(q.id).replace(/\W/g,"").slice(0,16),n:String(q.n||"Layout").slice(0,24),l};}).filter(Boolean):[];};
+const kFill=(t,l)=>{t.bg=l.bg;t.light=l.light;t.sand=l.sand;if(l.sp)t.sp=l.sp;else delete t.sp;if(l.sh)t.sh=l.sh;else delete t.sh;GRID.delete(t);HILL.delete(t);t.deco=l.d.map(([k,x,y,s,f])=>({id:uid(),k,x,y,s,flip:!!f}));};
+const kT=()=>S.tanks[0],LEER={bg:"lagune",light:"tag",sand:"gelb",sp:"",sh:"",d:[]};
+function kRedo(){bgKey="";sandUndo=[];selDeco=null;drag=null;decoBar();if(panel)show();kBar();}
+/* Rückgängig: nach jeder Aktion wird verglichen, ob sich etwas geändert hat */
+function kCheck(){if(!KR||mouse.down)return;const s=JSON.stringify(kOf(kT()));if(s===KR.last)return;KR.undo.push(KR.last);if(KR.undo.length>60)KR.undo.shift();KR.last=s;KR.neu=true;kSet(KD,{n:KR.n,id:KR.id,l:JSON.parse(s)});kBar();}
+function kLoad(l,n,id){kCheck();kFill(kT(),l);const s=JSON.stringify(kOf(kT()));if(KR.last&&KR.last!==s)KR.undo.push(KR.last);KR.last=s;KR.n=n||"";KR.id=id||"";KR.neu=false;kSet(KD,{n:KR.n,id:KR.id,l:JSON.parse(s)});kRedo();}
+/* ---------- Betreten und verlassen ---------- */
+function kIn(l,n,id){
+  if(KR||visit)return;act.tool("hand");held=null;flakes=[];const R=S,T=structuredClone(R);
+  T.nests=[];T.store={};T.coins=0;T.xp=xpFor(100);T.lvQ=null;delete T.ur;T.gu={t:8e15,k:0};for(const k of SK)T.sands[k]=1;
+  const o=T.tanks[T.cur],t=mkTank("Entwurf");t.fish=o.fish.map(f=>{f.ill=0;f.food=100;f.ft=now();return f;});t.ph=7.2;t.pt=t.at=now();t.drops=[];t.dead=[];t.box=[];T.tanks=[t];T.cur=0;
+  KR={S:R,undo:[],last:"",n:"",id:"",neu:false,nacht:null,deco:$("deco").innerHTML,cat:"p"};S=T;GA=null;
+  $("deco").innerHTML=[["dflip","Spiegeln"],["dsmall","Kleiner"],["dbig","Größer"],["krdup","Kopieren"],["krmir","Gegenüber"],["dstore","Entfernen"]].map(([a,b])=>`<button class="btn soft" data-act="${a}">${b}</button>`).join("");
+  document.body.classList.add("krea");kLoad(l,n,id);panel=null;show();act.tool("edit");act.close();bars();hud();fit();
+}
+function kOut(){
+  kCheck();act.tool("hand");const k=KR;KR=null;S=k.S;$("deco").innerHTML=k.deco;document.body.classList.remove("krea");$("krea").remove();held=null;drag=null;selDeco=null;panel=null;flakes=[];sandUndo=[];bgKey="";lastCoins=null;
+  if(ONLINE)NET.apply();act.close();show();bars();decoBar();hud();fit();if(!ONLINE)save();
+}
+function kBar(){
+  if(!KR)return;let e=$("krea");if(!e){e=document.createElement("div");e.id="krea";$("top").prepend(e);}
+  const b=(a,n,c="",x="")=>`<button class="btn ${c}" data-act="${a}" ${x}>${n}</button>`,h=`<b>${esc(KR.n||"Kreativmodus")}</b>${b("krundo",`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h9a5 5 0 0 1 0 10H8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,"soft",`title="Rückgängig" aria-label="Rückgängig" ${KR.undo.length?"":"disabled"}`)}${b("krsave","Speichern","soft")}${b("krbau","Einbauen")}${b("krout","Beenden","soft")}`;if(e._h!==h){e._h=h;e.innerHTML=h;}
+}
+/* ---------- Oberfläche ---------- */
+ICON.krea=ic(`<path d="M20 6C10 6 5 13 5 20s6 14 14 14c4 0 4-3 3-5s0-5 4-5h4c3 0 5-2 5-5 0-8-7-13-15-13z" fill="#f3dca4" stroke="#7d2413" stroke-width="1.8"/><circle cx="13" cy="17" r="2.600" fill="#d9482f"/><circle cx="20" cy="12" r="2.600" fill="#e8a91c"/><circle cx="28" cy="16" r="2.600" fill="#0f6d6b"/><circle cx="12" cy="25" r="2.600" fill="#7a52a8"/>`);
+ICON.kr=ICON.krea;ICON.krdeco=ic(`<path class="ac" style="--ac:#fff" d="M20 21c0-8 4-13 12-14 0 9-4 14-12 14z"/><path d="M20 35V16M20 27c-8 0-11-5-11-11 7 0 11 4 11 11zM20 21c0-8 4-13 12-14 0 9-4 14-12 14z"/>`);
+ICON.krsand=ic(`<path class="ac" style="--ac:#fff" d="M4 32c5-9 9-11 14-7 5-9 12-8 18 7z"/><path d="M4 32c5-9 9-11 14-7 5-9 12-8 18 7z"/>`);ICON.krsee=ic(`<path d="M4 20c8-12 24-12 32 0-8 12-24 12-32 0z"/><circle class="ac" cx="20" cy="20" r="5"/><circle cx="20" cy="20" r="5"/>`);
+ICON.krlook=ic(`<rect x="6" y="8" width="28" height="24" rx="4"/><path d="m7 28 8-9 6 6 4-4 8 8"/><circle cx="26" cy="15" r="2.500"/>`);ICON.krmoon=ic(`<path class="ac" d="M27 25A12 12 0 0 1 16 8a13 13 0 1 0 16 16 12 12 0 0 1-5 1z"/><path d="M27 25A12 12 0 0 1 16 8a13 13 0 1 0 16 16 12 12 0 0 1-5 1z"/>`);
+{const f=bars;bars=()=>{f();if(!KR)return;const b=(a,i,n,on)=>`<button class="${on?"on":""}" aria-pressed="${!!on}" data-act="${a}">${ICON[i]}<em>${n}</em></button>`,sa=tool==="sandp";
+  $("bar").innerHTML=`<div class="rail">${b("krdeco","krdeco","Deko",panel==="shop"&&tab==="deco")}${b("krlook","krlook","Kulisse",panel==="shop"&&tab!=="deco")}${b("krsand","krsand","Sand",sa)}${b("krsee","krsee","Ansehen",tool==="hand"&&!panel)}${b("krmoon","krmoon","Nacht",KR.nacht===1)}<button data-act="dive">${ICON.dive}<em>3D</em></button></div>`+(sa?"":`<button class="menu ${panel==="kr"?"on":""}" data-act="krlist">${ICON.menu}<em>Layouts</em></button>`);cv.style.cursor=tool==="edit"?"move":sa?"none":"default";};}
+{const f=friendBar;friendBar=()=>{if(KR){$("friends").hidden=true;return;}f();};}
+{const f=nightK;nightK=()=>KR&&KR.nacht!==null?KR.nacht:f();}
+{const f=VIEW.menu;VIEW.menu=()=>{const[t,h]=f();return[t,h.replace('<button data-act="sandedit"',`<button data-act="krstart"><span class="hi">${ICON.krea}</span><span>Kreativmodus<small style="display:block">Layouts frei entwerfen</small></span></button><button data-act="sandedit"`)];};}
+{const f=VIEW.shop;VIEW.shop=()=>{
+  if(!KR)return f();if(!["deco","look","light","sand"].includes(tab))tab="deco";const R=KR.S,lv=(()=>{const s=S;S=R;const l=level();S=s;return l;})(),tb=`<div class="tabs">${[["deco","Deko"],["look","Kulisse"],["light","Licht"],["sand","Sand"]].map(b=>`<button class="${tab===b[0]?"on":""}" data-act="tab" data-v="${b[0]}">${b[1]}</button>`).join("")}</div>`;
+  if(tab!=="deco"){const h=f()[1];return["Gestalten",tb+h.replace(/^<div class="tabs">.*?<\/div>/,"").replace(/<p class="muted">.*?<\/p>/,`<p class="muted">Hier ist alles frei. Was du im echten Becken schon verwenden darfst, prüft das Spiel beim Einbauen.</p>`)];}
+  const c=KR.cat,ks=Object.keys(DECO).filter(k=>c==="l"?DECO[k].leu:(DECO[k].c||"d")===c&&(!DECO[k].leu||c==="w")).sort((a,b)=>DECO[a].lv-DECO[b].lv),own_=k=>(R.store[k]||0)+R.tanks[R.cur].deco.filter(d=>d.k===k).length;
+  return["Gestalten",tb+`<div class="tabs sub">${CATS.map(b=>`<button class="${c===b[0]?"on":""}" data-act="krcat" data-v="${b[0]}">${b[1]}</button>`).join("")}</div><p class="muted">Alles ist kostenlos und frei. Pflanzen stehen schon in voller Größe. Unter dem Bild siehst du, was das Stück später im echten Becken kostet.</p><div class="grid">${ks.map(k=>{const v=DECO[k],o=own_(k);return`<div class="item"><canvas data-deco="${k}"></canvas><b>${v.n}</b><small>${v.c==="w"?"Kostenlos":v.xt?"Nur als Geschenk oder Preis":`${num(v.p)} Münzen${v.lv>lv?", ab Level "+v.lv:""}`}${o&&v.c!=="w"?`<br>Du hast ${o}`:""}</small><button class="btn" data-act="ghost" data-v="${k}">Einsetzen</button></div>`;}).join("")}</div>`];};}
+const kCost=(l,R=KR.S)=>{const st={...R.store};for(const d of R.tanks[R.cur].deco)st[d.k]=(st[d.k]||0)+1;let p=0;for(const[k]of l.d)if(st[k]>0)st[k]--;else if(DECO[k].c!=="w"&&!DECO[k].xt)p+=DECO[k].p;return p;};
+VIEW.kr=()=>{
+  const l=kList(),t=kOf(kT());setTimeout(()=>{const e=[...document.querySelectorAll("#panel img[data-kr]")],next=()=>{const i=e.shift();if(!i||!i.isConnected||!KR)return;const q=l.find(x=>x.id===i.dataset.kr);if(q){i.src=kPic(q.l);i.classList.add("ok");}setTimeout(next,20);};next();},30);
+  return["Layouts",`<div class="care"><b>${esc(KR.n||"Neuer Entwurf")}</b><small>${t.d.length} von ${KDEC} Stücken, davon ${t.d.filter(q=>DECO[q[0]].c==="w").length} an der Wand. Was dir noch fehlt, kostet zusammen ${num(kCost(t))} Münzen.</small></div>
+  <div class="row"><button class="btn" data-act="krsave">Speichern</button><button class="btn alt" data-act="krbau">In mein Becken einbauen</button></div>
+  <h3>Neu anfangen</h3><div class="row"><button class="btn soft" data-act="krneu" data-v="leer">Leeres Becken</button><button class="btn soft" data-act="krneu" data-v="mein">Mein Becken als Vorlage</button><button class="btn soft" data-act="krcodein">Code einfügen</button></div>
+  <h3>Gespeichert (${l.length} von ${KMAX})</h3>${l.length?`<div class="nbs krl">${l.map(q=>`<div class="${q.id===KR.id?"on":""}"><img data-kr="${q.id}" alt="Bild von ${esc(q.n)}"><b>${esc(q.n)}</b><div class="row"><button class="btn" data-act="krload" data-v="${q.id}">Öffnen</button><button class="btn soft" data-act="krcode" data-v="${q.id}">Teilen</button><button class="btn soft" data-act="krdel" data-v="${q.id}">Löschen</button></div></div>`).join("")}</div>`:`<p class="muted">Noch nichts gespeichert. Mit „Speichern“ hebst du deinen Entwurf hier auf.</p>`}
+  <p class="muted">Layouts liegen auf diesem Gerät. Mit „Teilen“ bekommst du einen Code für ein anderes Gerät oder für Freunde.</p>`];
+};
+const kPic=l=>{const t=mkTank("x");t.id="kr"+crc(JSON.stringify(l));t.ph=7.2;kFill(t,l);return previewTank(t);};
+/* ---------- Teilen: gleiche Zeichen hintereinander werden zusammengefasst ---------- */
+const rle=s=>s.replace(/([^!])\1{3,}/g,(m,c)=>c+"!"+m.length.toString(36)+"!"),unrle=(s,n)=>{if(typeof s!=="string"||s.length>n)return"";let o="";for(const m of s.matchAll(/([^!])(?:!([0-9a-z]{1,3})!)?/g)){const c=m[2]?parseInt(m[2],36):1;if(o.length+c>n)return"";o+=m[1].repeat(c);}return o;};
+const kPack=l=>pack("RGL",{...l,sp:rle(l.sp),sh:rle(l.sh)});
+function kUnpack(s){const m=/RGL\.([\w\-]+)\.(\w+)/.exec(String(s).replace(/\s+/g,""));if(!m||m[1].length>40000||crc("RGL"+m[1])!==m[2])return null;try{const o=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))));o.sp=unrle(o.sp,GW*GH);o.sh=unrle(o.sh,HW*HH);return kClean(o);}catch(e){return null;}}
+/* ---------- Stücke setzen ---------- */
+function kPut(k,x,y){
+  const t=kT();if(!has(DECO,k))return null;if(t.deco.length>=KDEC){toast(`Höchstens ${KDEC} Stücke je Layout`);return null;}const w=DECO[k].c==="w";if(w&&t.deco.filter(isWand).length>=WAND_MAX){toast(`An die Wand passen höchstens ${WAND_MAX} Sticker`);return null;}
+  const d=mkDeco(k,x??rnd(480,1120),y??rnd(780,850));delete d.w;d.flip=false;t.deco.push(d);panel=null;show();act.tool("edit");selDeco=d.id;decoBar();return d;
+}
+{const f=addGhost;addGhost=(k,x,y)=>KR?kPut(k,x,y):f(k,x,y);}
+/* ---------- Ins echte Becken einbauen ---------- */
+function kPlan(l,R,weg){
+  const t=R.tanks[R.cur],s0=S;S=R;const lv=level();
+  try{
+    const frei=t.deco.slice(),st={...R.store},p={move:[],lager:[],kauf:[],fehlt:[],rest:[],sum:0,lv:0,xt:0,geld:0};let geld=R.coins;
+    const offen=l.d.filter(q=>{const c=frei.filter(d=>d.k===q[0]);if(!c.length)return true;c.sort((a,b)=>Math.hypot(a.x-q[1],a.y-q[2])-Math.hypot(b.x-q[1],b.y-q[2]));frei.splice(frei.indexOf(c[0]),1);p.move.push([c[0].id,q]);return false;});
+    p.rest=frei.map(d=>d.id);let w=t.deco.filter(isWand).length-(weg?frei.filter(isWand).length:0);
+    for(const q of offen){const v=DECO[q[0]];if(v.c==="w"){if(w<WAND_MAX){w++;p.kauf.push(q);}else p.fehlt.push(q);}else if(st[q[0]]>0){st[q[0]]--;p.lager.push(q);}else if(v.xt){p.xt++;p.fehlt.push(q);}else if(v.lv>lv){p.lv++;p.fehlt.push(q);}else if(v.p>geld){p.geld++;p.fehlt.push(q);}else{geld-=v.p;p.sum+=v.p;p.kauf.push(q);}}
+    p.bg=own(BG,l.bg,R.bgs);p.light=own(LIGHT,l.light);p.sand=!!R.sands[l.sand];p.sands=[...new Set([l.sand,...[...l.sp].map(c=>SK[c.charCodeAt(0)-49]).filter(Boolean)])].filter(k=>!R.sands[k]);return p;
+  }finally{S=s0;}
+}
+function kAsk(){
+  const l=kOf(kT()),R=KR.S,p=kPlan(l,R,true),li=[],n=(a,e,m)=>a===1?e:num(a)+" "+m,wd=p.kauf.filter(q=>DECO[q[0]].c==="w").length,kf=p.kauf.length-wd;
+  if(p.move.length)li.push(`${n(p.move.length,"Ein Stück steht","Stücke stehen")} schon im Becken und ${p.move.length===1?"rückt":"rücken"} an den neuen Platz`);if(p.lager.length)li.push(`${n(p.lager.length,"Ein Stück kommt","Stücke kommen")} aus deinem Lager`);if(wd)li.push(`${n(wd,"Ein Wand-Sticker","Wand-Sticker")}, kostenlos`);if(kf)li.push(`<b>${n(kf,"Ein Stück","Stücke")} kaufen: ${num(p.sum)} Münzen</b> (du hast ${num(R.coins)})`);
+  const no=[];if(p.geld)no.push(`${n(p.geld,"ein Stück","Stücke")}, weil die Münzen nicht reichen`);if(p.lv)no.push(`${n(p.lv,"ein Stück","Stücke")}, weil dein Level noch zu niedrig ist`);if(p.xt)no.push(`${n(p.xt,"ein Stück","Stücke")}, das es nur als Geschenk oder Preis gibt`.replace("Stücke, das","Stücke, die"));
+  const ex=[];if(!p.bg)ex.push(`Kulisse „${BG[l.bg].n}“ (ab Level ${BG[l.bg].lv})`);if(!p.light)ex.push(`Licht „${LIGHT[l.light].n}“ (ab Level ${LIGHT[l.light].lv})`);for(const k of p.sands)ex.push(`Sand „${SAND[k].n}“ (${num(SAND[k].p)} Münzen im Shop)`);
+  dialog(`<h2>In „${esc(R.tanks[R.cur].name)}“ einbauen</h2>${li.length?`<ul class="krul">${li.map(x=>`<li>${x}</li>`).join("")}</ul>`:`<p>Dein Entwurf hat keine Deko, nur Kulisse und Sand werden übernommen.</p>`}${no.length?`<p><b>Noch nicht möglich:</b> ${no.join("; ")}.${p.geld+p.lv?" Was du später kaufen kannst, steht danach als Vorschau an seinem Platz.":""}</p>`:""}${ex.length?`<p><b>Bleibt wie bisher, weil noch nicht freigeschaltet:</b> ${ex.join(", ")}.</p>`:""}${p.rest.length?`<label class="krch"><input type="checkbox" id="krweg" checked><span>${n(p.rest.length,"Ein Stück","Stücke")}, die nicht im Entwurf ${p.rest.length===1?"ist":"sind"}, ins Lager legen. Eingelagerte Pflanzen wachsen später neu.</span></label>`.replace("Ein Stück, die","Ein Stück, das"):""}
+  ${[...p.lager,...p.kauf].some(q=>DECO[q[0]].c==="p")?`<p class="muted">Neu eingesetzte Pflanzen fangen klein an und sind nach 12 Stunden so groß wie im Entwurf.</p>`:""}<div class="row"><button class="btn" data-act="krgo" data-v="1">${kf?`Einbauen und für ${num(p.sum)} kaufen`:"Einbauen"}</button>${kf?`<button class="btn soft" data-act="krgo" data-v="0">Nichts kaufen</button>`:""}<button class="btn alt" data-act="close">Weiter entwerfen</button></div>`);
+}
+function kGo(kauf,weg){
+  const l=kOf(kT()),max=kPlan(l,KR.S,weg).sum;kCheck();kOut();const p=kPlan(l,S,weg),t=S.tanks[S.cur],tid=t.id,buy=kauf&&p.sum<=max?p.kauf:p.kauf.filter(q=>DECO[q[0]].c==="w"),miss=[...p.fehlt,...p.kauf.filter(q=>!buy.includes(q))],had=new Set(t.deco.map(d=>d.id)),neu=[...p.lager,...buy];
+  const ops=o=>{if(ONLINE)NET.op(o,1);};
+  /* Kulisse, Licht und Sand, soweit freigeschaltet */
+  if(p.bg&&t.bg!==l.bg){t.bg=l.bg;ops({o:"act",n:"bg",v:l.bg});}if(p.light&&t.light!==l.light){t.light=l.light;ops({o:"act",n:"light",v:l.light});}
+  if(p.sand&&t.sand!==l.sand){t.sand=l.sand;ops({o:"act",n:"sandall",v:l.sand});}
+  const sp=[...l.sp].map(c=>{const i=c.charCodeAt(0)-48;return i&&!S.sands[SK[i-1]]?"0":c;}).join("");if(/[^0]/.test(sp))t.sp=sp;else delete t.sp;if(l.sh)t.sh=l.sh;else delete t.sh;GRID.delete(t);HILL.delete(t);bgKey="";ops({o:"sand",t:tid,sp:t.sp||"",sh:t.sh||""});
+  if(weg)for(const id of p.rest){const i=t.deco.findIndex(d=>d.id===id);if(i<0)continue;const d=t.deco.splice(i,1)[0];if(!isWand(d))S.store[d.k]=(S.store[d.k]||0)+1;ops({o:"dstore",t:tid,id});}
+  if(ONLINE){const q=[...p.lager.map(q=>["place",q[0]]),...buy.map(q=>["buyDeco",q[0]])];for(const[n,v]of q)ops({o:"act",n,v});if(q.length)toast("Dein Layout wird aufgebaut …",6000);}
+  else{for(const q of p.lager){S.store[q[0]]--;t.deco.push(mkDeco(q[0],q[1],q[2]));}for(const q of buy){S.coins-=DECO[q[0]].c==="w"?0:DECO[q[0]].p;t.deco.push(mkDeco(q[0],q[1],q[2]));if(DECO[q[0]].c!=="w")gain("deco");}}
+  const fertig=()=>{
+    const t=S.tanks.find(t=>t.id===tid);if(!t)return;const set=(d,q)=>{d.x=q[1];d.y=q[2];d.s=q[3];d.flip=!!q[4];};for(const[id,q]of p.move){const d=t.deco.find(d=>d.id===id);if(d)set(d,q);}
+    const ne=t.deco.filter(d=>!had.has(d.id));for(const q of neu){const i=ne.findIndex(d=>d.k===q[0]);if(i<0){miss.push(q);continue;}set(ne.splice(i,1)[0],q);}
+    if(ONLINE)NET.op({o:"deco",t:tid,d:t.deco.map(d=>[d.id,Math.round(d.x),Math.round(d.y),r1(d.s,100),d.flip?1:0])},1);
+    /* was noch fehlt, steht als Vorschau an seinem Platz */
+    VOR=VOR.filter(d=>d.tk!==tid);for(const q of miss){if(DECO[q[0]].xt&&!S.store[q[0]]||DECO[q[0]].c==="w")continue;const d=mkDeco(q[0],q[1],q[2]);delete d.w;set(d,q);d.gh=1;d.tk=tid;VOR.push(d);}
+    hud();if(!ONLINE)save();const v=VOR.filter(d=>d.tk===tid).length;if(v){act.tool("edit");toast(`Eingebaut. ${v===1?"Ein Stück fehlt noch und steht":v+" Stücke fehlen noch und stehen"} als Vorschau da.`,5000);}else toast("Fertig! Dein Layout steht jetzt in deinem Becken.",4200);snd(620,.3);
+  };
+  if(ONLINE&&NET.q.length){NET.after=fertig;}else fertig();
+}
+/* ---------- Knöpfe ---------- */
+/* Alles, was den Spielstand betrifft, ist im Kreativmodus gesperrt */
+{const ok=new Set(["open","tog","edit","menu","shut","close","tab","tool","ghost","sandedit","sandall","bg","light","sandsel","brush","sandundo","sandmode","sandflat","sandfill","sandshop","dflip","dsmall","dbig","dstore","dive","full","gfx","optn","mute","musik"]);
+for(const n of Object.keys(act))if(!ok.has(n)){const f=act[n];act[n]=(...a)=>KR?void toast("Das geht nur in deinem echten Becken"):f(...a);}
+const O=n=>act[n],o=O("open");act.open=v=>{if(KR){v=v==="menu"||!["shop","kr"].includes(v)?"kr":v;}o(v);if(KR)bars();};
+{const f=O("shut");act.shut=()=>{f();if(KR)bars();};}
+{const f=O("menu");act.menu=()=>{if(!KR)return f();if(panel)act.shut();else act.open("kr");};}
+{const f=O("tool");act.tool=v=>{if(KR&&!["hand","edit","sandp"].includes(v))v="edit";f(v);};}
+{const f=O("tab");act.tab=v=>{f(v);if(KR)bars();};}
+{const f=O("edit");act.edit=()=>{if(!KR)return f();panel=null;show();act.tool("edit");};}
+{const f=O("ghost");act.ghost=k=>{if(!KR)return f(k);if(kPut(k))toast(DECO[k].c==="w"?"Zieh den Sticker an seinen Platz":"Zieh das Stück an seinen Platz");};}
+{const f=O("dstore");act.dstore=()=>{if(!KR)return f();const t=kT();t.deco=t.deco.filter(d=>d.id!==selDeco);selDeco=null;decoBar();};}
+{const f=O("sandshop");act.sandshop=()=>{if(!KR)return f();act.tool("edit");tab="sand";act.open("shop");};}}
+const kSel=()=>kT().deco.find(d=>d.id===selDeco),kCopy=(x)=>{const d=kSel();if(!d)return;const n=kPut(d.k,800,800);if(!n)return;n.s=d.s;n.flip=x?!d.flip:d.flip;n.x=x?1600-d.x:d.x+(d.x>1400?-70:70);n.y=d.y;if(isWand(n))wandFit(n);else n.x=clamp(n.x,60,1540);};
+Object.assign(act,{
+ krstart(){if(visit)return;const d=kGet(KD,null),l=d&&kClean(d.l);dialog(`<h2>Kreativmodus</h2><p>Hier probierst du aus, wie dein Becken aussehen soll. Alles ist kostenlos und schon freigeschaltet. Dein echtes Becken bleibt unverändert, bis du den Entwurf einbaust.</p><div class="krs">${l&&l.d.length?`<button class="btn" data-act="krbegin" data-v="weiter">Letzten Entwurf öffnen</button>`:""}<button class="btn ${l&&l.d.length?"soft":""}" data-act="krbegin" data-v="mein">Mein Becken als Vorlage</button><button class="btn soft" data-act="krbegin" data-v="leer">Mit leerem Becken anfangen</button><button class="btn alt" data-act="close">Abbrechen</button></div>`);},
+ krbegin(v){const d=kGet(KD,null),l=v==="weiter"&&d&&kClean(d.l);if(l)kIn(l,String(d.n||"").slice(0,24),String(d.id||""));else kIn(v==="mein"?kClean(kOf(S.tanks[S.cur])):LEER);},
+ krdeco(){if(panel==="shop"&&tab==="deco")return act.shut();act.tool("edit");tab="deco";act.open("shop");},krlook(){if(panel==="shop"&&tab!=="deco")return act.shut();act.tool("edit");tab="look";act.open("shop");},
+ krsand(){if(tool==="sandp"){act.tool("edit");return;}act.sandedit(kT().sand);},krsee(){panel=null;act.tool(tool==="hand"?"edit":"hand");show();bars();},krmoon(){KR.nacht=KR.nacht===1?0:1;bars();},krlist(){panel==="kr"?act.shut():act.open("kr");},krcat(v){KR.cat=v;show();$("panel").scrollTop=0;},
+ krdup(){kCopy(0);},krmir(){kCopy(1);},
+ krundo(){const s=KR.undo.pop();if(!s)return;kFill(kT(),JSON.parse(s));KR.last=JSON.stringify(kOf(kT()));KR.neu=true;kSet(KD,{n:KR.n,id:KR.id,l:JSON.parse(KR.last)});kRedo();},
+ krsave(){const l=kList(),i=l.some(q=>q.id===KR.id);dialog(`<h2>Layout speichern</h2><label class="muted">Name<input type="text" id="krn" maxlength="24" value="${esc(KR.n||"Layout "+(l.length+1))}"></label><div class="row"><button class="btn" data-act="krsv" data-v="${i?"alt":"neu"}">Speichern</button>${i?`<button class="btn soft" data-act="krsv" data-v="neu">Als neues Layout</button>`:""}<button class="btn alt" data-act="close">Abbrechen</button></div>`);},
+ krsv(v){const l=kList(),n=$("krn").value.trim().slice(0,24)||"Layout",q=v==="alt"&&l.find(q=>q.id===KR.id),o=kOf(kT());if(q){q.n=n;q.l=o;}else{if(l.length>=KMAX)return toast(`Es passen höchstens ${KMAX} Layouts. Lösch zuerst eines.`);KR.id=uid();l.unshift({id:KR.id,n,l:o});}
+  if(!kSet(KK,l))return toast("Speichern klappt in diesem Browser gerade nicht. Nutze „Teilen“ und heb den Code auf.",5000);KR.n=n;KR.neu=false;kSet(KD,{n,id:KR.id,l:o});act.close();kBar();toast(`„${n}“ ist gespeichert`);},
+ krload(id){const q=kList().find(q=>q.id===id);if(!q)return;kLoad(q.l,q.n,q.id);act.shut();act.tool("edit");toast(`„${q.n}“ geöffnet`);},
+ krdel(id){const q=kList().find(q=>q.id===id);if(q)dialog(`<h2>„${esc(q.n)}“ löschen?</h2><p>Das Layout ist danach weg.</p><div class="row"><button class="btn alt" data-act="close">Behalten</button><button class="btn" data-act="krdel2" data-v="${id}">Löschen</button></div>`);},
+ krdel2(id){kSet(KK,kList().filter(q=>q.id!==id));if(KR.id===id)KR.id="";act.close();show();},
+ krneu(v){kLoad(v==="mein"?kClean(kOf(KR.S.tanks[KR.S.cur])):LEER);act.shut();act.tool("edit");toast("Neuer Entwurf. Mit Rückgängig kommst du zum alten zurück.");},
+ krcode(id){const q=kList().find(q=>q.id===id);if(q){dialog(`<h2>„${esc(q.n)}“ teilen</h2><p>Schick diesen Code an einen Freund oder an dein anderes Gerät. Dort im Kreativmodus unter Layouts auf „Code einfügen“ tippen.</p><textarea id="codet" rows="5" readonly aria-label="Layout-Code">${kPack(q.l)}</textarea><div class="row"><button class="btn" data-act="krcopy">Code kopieren</button><button class="btn alt" data-act="close">Fertig</button></div>`);}},
+ krcopy(){const t=$("codet");t.focus();t.select();const ok=()=>toast("Code kopiert"),alt=()=>{let k=false;try{k=document.execCommand("copy");}catch(e){}k?ok():toast("Bitte den Text selbst kopieren");};if(navigator.clipboard&&isSecureContext)navigator.clipboard.writeText(t.value).then(ok,alt);else alt();},
+ krcodein(){dialog(`<h2>Layout-Code einfügen</h2><textarea id="krci" rows="5" aria-label="Layout-Code" placeholder="RGL. …"></textarea><div class="row"><button class="btn" data-act="krci2">Öffnen</button><button class="btn alt" data-act="close">Abbrechen</button></div>`);},
+ krci2(){const l=kUnpack($("krci").value);if(!l)return toast("Dieser Code ist nicht vollständig oder ungültig");kLoad(l,"","");act.close();act.shut();act.tool("edit");toast("Layout geöffnet. Mit Speichern behältst du es.");},
+ krbau(){kCheck();kAsk();},krgo(v){const c=$("krweg");kGo(v==="1",!!c&&c.checked);},
+ krout(){kOut();toast("Dein Entwurf ist gemerkt. Du findest ihn wieder im Kreativmodus.",4200);}
+});
+/* ---------- Der Rest des Spiels ruht so lange ---------- */
+{const st=(f,r)=>(...a)=>KR?r:f(...a);save=st(save);earn=st(earn);marketTick=st(marketTick);levelParty=st(levelParty);careCheck=st(careCheck);growAlgae=st(growAlgae);gain=st(gain);hit=st(hit);timers=st(timers);fishCard=st(fishCard);take=st(take);addXp=st(addXp);shiftTime=st(shiftTime);
+ const c=NET.can,o=NET.op,d=NET.do;NET.can=()=>!KR&&c();NET.op=(...a)=>{if(!KR)o(...a);};NET.do=async(...a)=>KR?null:d(...a);
+ const b=decoBar;decoBar=()=>{b();if(KR&&panel)$("deco").hidden=true;};}
+cv.addEventListener("pointerdown",()=>{if(KR&&held)held=null;});
+for(const n of["pointerup","click"])addEventListener(n,()=>{if(KR)setTimeout(kCheck,0);});
+addEventListener("keydown",e=>{
+  if(!KR||D3.on||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||!$("dlg").hidden)return;const k=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&k==="z"){e.preventDefault();act.krundo();return;}if(e.ctrlKey||e.altKey||e.metaKey)return;
+  const d=kSel(),m={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,-1],arrowdown:[0,1]}[k];if(k.startsWith("arrow"))e.stopImmediatePropagation();
+  if(d&&m){e.preventDefault();const s=e.shiftKey?20:4;if(isWand(d)){d.x+=m[0]*s;d.y+=m[1]*s;wandFit(d);}else{d.x=clamp(d.x+m[0]*s,60,1540);d.y=clamp(d.y+m[1]*s,725,890);}setTimeout(kCheck,0);}
+  else if(d&&(k==="delete"||k==="backspace")){e.preventDefault();act.dstore();setTimeout(kCheck,0);}
+  else if(/^[1-5sezbn]$/.test(k))e.stopImmediatePropagation();
+},true);
+}
 function ready(){
 S.nb.forEach((n,i)=>{if(!n.tank.light)n.tank.light=["warm","tag","blau","uv"][i]||"tag";});fillNb();
 for(const t of [...S.tanks,...S.nb.map(n=>n.tank)])for(const a of t.algae){a.x=Math.max(a.x,190);a.y=Math.max(a.y,150);if(!a.id)a.id=uid();}
