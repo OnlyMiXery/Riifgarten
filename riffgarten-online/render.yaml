@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: riffgarten
+    runtime: node
+    region: frankfurt
+    plan: free
+    buildCommand: node --check server.mjs
+    startCommand: node server.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Europe/Berlin
+      - key: TURSO_URL
+        sync: false
+      - key: TURSO_TOKEN
+        sync: false
+      - key: ADMIN_USER
+        sync: false
+      - key: INVITE_CODE
+        sync: false
+      - key: ADMIN_CODE
+        generateValue: true

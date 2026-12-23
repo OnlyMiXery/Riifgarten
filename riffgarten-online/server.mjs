@@ -1,0 +1,181 @@
+/* Riffgarten-Server. Braucht nur Node.js, keine fremden Pakete. */
+import http from "node:http";
+import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { randomBytes, randomUUID, createHash, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+process.env.TZ = process.env.TZ && process.env.TZ !== "UTC" ? process.env.TZ : "Europe/Berlin";
+const { loadGame } = await import("./engine.mjs"), { openDb, Conflict } = await import("./db.mjs");
+const E = process.env, PROD = !!(E.RENDER || E.NODE_ENV === "production"), PORT = +E.PORT || 3000, here = f => new URL(f, import.meta.url);
+if (PROD && !(E.TURSO_URL && E.TURSO_TOKEN)) { console.error("STOPP: TURSO_URL und TURSO_TOKEN fehlen. Ohne Datenbank wären alle Spielstände nach jedem Neustart weg."); process.exit(1); }
+const scrypt = promisify(scryptCb), DAY = 864e5, SESS = 30 * DAY, LIST_MAX = 3, OFFER_MAX = 5, MIN_LV = 3, PRICE_MAX = 5_000_000, OFFER_DAYS = 7;
+const html = readFileSync(here("./public/index.html"), "utf8").replace(/\r\n/g, "\n"), game = loadGame(html, readFileSync(here("./rules.js"), "utf8")), SPECIES = new Set(game.species());
+const db = await openDb({ url: E.TURSO_URL, token: E.TURSO_TOKEN, file: E.DB_FILE || new URL("./riffgarten.db", import.meta.url).pathname });
+const id = () => randomBytes(8).toString("hex"), sha = s => createHash("sha256").update(s).digest("hex"), T = () => Date.now();
+
+/* ---------- Seiten: einmal vorbereiten, mit strenger Inhaltsrichtlinie ---------- */
+const page = html.replace('<html lang="de">', '<html lang="de" data-online="1">'), script = page.match(/<script>([\s\S]*)<\/script>/)[1];
+const CSP = `default-src 'none';script-src 'sha256-${createHash("sha256").update(script).digest("base64")}';style-src 'unsafe-inline';img-src 'self' data: blob:;connect-src 'self';base-uri 'none';form-action 'self';frame-ancestors 'none';object-src 'none'`;
+const PLAIN = "default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none';frame-ancestors 'none'";
+const mk = (t, csp) => { const b = Buffer.from(t); return { b, z: gzipSync(b, { level: 9 }), tag: `"${sha(b).slice(0, 24)}"`, csp }; };
+const PAGES = { "/": mk(page, CSP), "/impressum": mk(readFileSync(here("./public/impressum.html"), "utf8"), PLAIN), "/datenschutz": mk(readFileSync(here("./public/datenschutz.html"), "utf8"), PLAIN) };
+const HEAD = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin", "Permissions-Policy": "camera=(),microphone=(),geolocation=(),payment=()", ...(PROD ? { "Strict-Transport-Security": "max-age=31536000" } : {}) };
+
+/* ---------- Bremsen gegen Ausprobieren und Überlastung ---------- */
+const buckets = new Map();
+function brake(key, max, perMs) { const n = T(); let b = buckets.get(key); if (!b) buckets.set(key, b = { v: max, t: n, max, perMs }); b.v = Math.min(max, b.v + (n - b.t) / perMs * max); b.t = n; if (b.v < 1) return false; b.v--; return true; }
+setInterval(() => { const n = T(); for (const [k, b] of buckets) if (n - b.t > b.perMs) buckets.delete(k); }, 6e4).unref();
+class Bad extends Error { constructor(m, s = 400) { super(m); this.status = s; } }
+const slow = () => { throw new Bad("Zu viele Versuche. Bitte warte ein paar Minuten.", 429); };
+
+/* ---------- Passwörter ---------- */
+let hashing = 0;
+async function hash(pw, salt, N = 32768) { while (hashing >= 2) await new Promise(r => setTimeout(r, 25)); hashing++; try { return await scrypt(pw.normalize("NFKC"), salt, 32, { N, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }); } finally { hashing--; } }
+const makeHash = async pw => { const s = randomBytes(16); return `s1$${s.toString("hex")}$${(await hash(pw, s)).toString("hex")}`; };
+const DUMMY = await makeHash(randomUUID());
+async function check(pw, stored) { const [, s, h] = (stored || DUMMY).split("$"), a = await hash(pw, Buffer.from(s, "hex")), ok = timingSafeEqual(a, Buffer.from(h, "hex")); return ok && !!stored; }
+const COMMON = /^(.)\1+$|^(1234567890|0123456789|12345678910|passwort\d*|password\d*|qwertz\w*|qwerty\w*|riffgarten\d*|hallo\w{0,2}\d*|iloveyou\d*|abcdefghij\w*)$/i;
+function goodPw(pw, name) { if (typeof pw !== "string" || pw.length < 10 || pw.length > 128) throw new Bad("Das Passwort braucht 10 bis 128 Zeichen"); if (COMMON.test(pw) || pw.toLowerCase().includes(name.toLowerCase())) throw new Bad("Dieses Passwort ist zu leicht zu erraten"); return pw; }
+const goodName = n => { if (typeof n !== "string" || !/^[A-Za-z0-9_]{3,16}$/.test(n)) throw new Bad("Der Nutzername braucht 3 bis 16 Zeichen: Buchstaben, Zahlen und _"); return n; };
+const newRec = () => { const a = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", b = randomBytes(40); let s = ""; for (const x of b) { if (x < 248 && s.length < 20) s += a[x % 31]; } return s.length === 20 ? s.match(/.{5}/g).join("-") : newRec(); };
+const cleanRec = r => String(r || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/* ---------- Spieler im Speicher ---------- */
+const users = new Map(), locks = new Map();
+async function lock(keys, fn) { const ks = [...new Set(keys)].sort(), prev = ks.map(k => locks.get(k)), done = (async () => { await Promise.allSettled(prev); return fn(); })(), q = done.catch(() => {}); ks.forEach(k => locks.set(k, q)); q.then(() => ks.forEach(k => { if (locks.get(k) === q) locks.delete(k); })); return done; }
+const splitKeys = json => { const o = JSON.parse(json), r = {}; for (const k in o) r[k] = JSON.stringify(o[k]); return r; }, glue = keys => "{" + Object.entries(keys).map(([k, v]) => JSON.stringify(k) + ":" + v).join(",") + "}";
+async function player(uid) {
+  let u = users.get(uid); if (u) { u.used = T(); return u; }
+  const r = await db.one("SELECT id,name,role,ban,ver,state FROM users WHERE id=?", [uid]); if (!r) throw new Bad("Konto nicht gefunden", 401);
+  u = { id: uid, name: r.name, role: r.role, ban: r.ban, dbv: r.ver, keys: splitKeys(r.state), rev: 1, epoch: id(), dirty: false, used: T(), last: null, mailAt: 0, mail: 0 }; users.set(uid, u); return u;
+}
+const saveStmt = (u, keys) => ["UPDATE users SET state=?,ver=ver+1,seen=? WHERE id=? AND ver=?", [glue(keys), T(), u.id, u.dbv], true];
+/* Schreibt den Stand und alles Zugehörige in einem Rutsch: entweder ganz oder gar nicht */
+async function commit(u, keys, extra = []) { try { await db.tx([saveStmt(u, keys), ...extra]); } catch (e) { users.delete(u.id); if (e instanceof Conflict) throw new Bad("Das hat sich gerade geändert. Bitte versuch es noch einmal.", 409); throw e; } u.dbv++; u.dirty = false; }
+function put(u, keys) { const p = {}; let ch = false; for (const k in keys) if (keys[k] !== u.keys[k]) { p[k] = 1; ch = true; } for (const k in u.keys) if (!(k in keys)) { p[k] = 0; ch = true; } u.keys = keys; if (ch) { u.rev++; u.dirty = true; } return p; }
+const flushAll = async all => { for (const u of [...users.values()]) { if (u.dirty) await lock([u.id], async () => { if (u.dirty && users.get(u.id) === u) await commit(u, u.keys); }).catch(e => console.error("Speichern:", e.message)); if (!all && !u.dirty && T() - u.used > 15 * 6e4) users.delete(u.id); } };
+let flushing = false; setInterval(async () => { if (flushing) return; flushing = true; try { await flushAll(false); } finally { flushing = false; } }, 12000).unref();
+/* Post: Geld aus Verkäufen und Tiere aus Tauschen. Wird erst gelöscht, wenn es angekommen ist */
+async function collect(u, force) {
+  if (!force && T() - u.mailAt < 15000) return []; u.mailAt = T(); const l = await db.all("SELECT id,body FROM mail WHERE uid=? ORDER BY created LIMIT 25", [u.id]); let ev = [], left = 0;
+  for (const m of l) { const b = JSON.parse(m.body), r = game.run(glue(u.keys), null, () => { const g = game.get(b.f, b.c, false); if (g.err) return g; if (b.x) game.xp(); if (b.t) game.say(b.t); return g; }); if (r.err) { left++; continue; } await commit(u, r.keys, [["DELETE FROM mail WHERE id=?", [m.id], true]]); put(u, r.keys); u.dirty = false; ev.push(...r.ev); }
+  u.mail = left; return ev;
+}
+const reply = (u, b, ev, before, patch) => { const base = { ver: u.epoch + ":" + u.rev, now: T(), ev, mail: u.mail }; if (b.ver !== before) return { ...base, full: "\u0001" }; const p = [], del = []; for (const k in patch) patch[k] ? p.push(k) : del.push(k); return { ...base, p, del }; };
+/* baut die Antwort aus fertigen JSON-Stücken */
+function render(u, o) { const { full, p, ...rest } = o; let s = JSON.stringify(rest).slice(0, -1); if (full) s += ',"full":' + glue(u.keys); else if (p) s += ',"p":{' + p.map(k => JSON.stringify(k) + ":" + u.keys[k]).join(",") + "}"; return s + "}"; }
+async function step(u, b, ops, fn, extra) {
+  const before = u.epoch + ":" + u.rev, patch = {}, add = p => { for (const k in p) patch[k] = p[k]; }; const old = u.keys, ev0 = await collect(u, !!b.hello || !!fn); for (const k in u.keys) if (u.keys[k] !== old[k]) patch[k] = 1;
+  const r = game.run(glue(u.keys), ops, fn); if (r.bug) console.error("Regelfehler:", r.bug); if (r.err) { if (fn) throw new Bad(r.err); return { rep: reply(u, b, ev0, before, patch) }; }
+  const ex = extra ? extra(r.r) : null; if (ex) { await commit(u, r.keys, ex); add(put(u, r.keys)); u.dirty = false; } else add(put(u, r.keys));
+  return { rep: reply(u, b, [...ev0, ...r.ev], before, patch), r: r.r };
+}
+const logS = (kind, uid, info) => ["INSERT INTO log(id,created,kind,uid,info) VALUES(?,?,?,?,?)", [id(), T(), kind, uid, JSON.stringify(info).slice(0, 2000)]];
+const mailS = (uid, body) => ["INSERT INTO mail(id,uid,body,created) VALUES(?,?,?,?)", [id(), uid, JSON.stringify(body), T()]];
+const ready = u => { if (u.ban) throw new Bad("Dieses Konto ist gesperrt", 403); };
+const num = (v, max, min = 0) => { if (!Number.isSafeInteger(v) || v < min || v > max) throw new Bad("Ungültige Zahl"); return v; };
+const okId = v => { if (typeof v !== "string" || !/^[0-9a-f]{16}$/.test(v)) throw new Bad("Ungültige Anfrage"); return v; };
+
+/* ---------- Anfragen ---------- */
+const adminName = String(E.ADMIN_USER || "").toLowerCase();
+const COOKIE = PROD ? "__Host-rg" : "rg";
+const setCookie = (res, tok, age) => res.setHeader("Set-Cookie", `${COOKIE}=${tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${PROD ? "; Secure" : ""}`);
+async function session(res, uid) { const t = randomBytes(32).toString("base64url"); await db.tx([["INSERT INTO sessions(h,uid,created,exp) VALUES(?,?,?,?)", [sha(t), uid, T(), T() + SESS]], ["DELETE FROM sessions WHERE uid=? AND h NOT IN (SELECT h FROM sessions WHERE uid=? ORDER BY created DESC LIMIT 8)", [uid, uid]]]); setCookie(res, t, SESS / 1000); }
+const OPEN = {
+  async register(b, c) {
+    if (b.website) throw new Bad("Das hat nicht geklappt"); if (b.ok !== true) throw new Bad("Bitte bestätige den Haken unten");
+    const code = String(b.code || "").trim().slice(0, 100), same = x => !!x && timingSafeEqual(Buffer.from(sha(code)), Buffer.from(sha(x.trim()))), boss = !!adminName && String(b.name || "").toLowerCase() === adminName;
+    if (boss ? !same(E.ADMIN_CODE) : E.INVITE_CODE && !same(E.INVITE_CODE)) { if (!brake("inv" + c.ip, 8, 36e5)) slow(); throw new Bad("Der Einladungs-Code stimmt nicht"); }
+    const name = goodName(b.name), pw = goodPw(b.pw, name); if (game.rude(name) || !boss && /^(admin|moderator|support|riffgarten|system)/i.test(name)) throw new Bad("Dieser Name ist nicht erlaubt");
+    if (!brake("reg" + c.ip, 4, DAY) || !brake("regall", 300, DAY)) slow(); if (await db.one("SELECT 1 x FROM users WHERE lname=?", [name.toLowerCase()])) throw new Bad("Dieser Name ist schon vergeben");
+    const rec = newRec(), uid = id();
+    try { await db.tx([["INSERT INTO users(id,name,lname,pw,rec,role,created,seen,state) VALUES(?,?,?,?,?,?,?,?,?)", [uid, name, name.toLowerCase(), await makeHash(pw), await makeHash(cleanRec(rec)), "", T(), T(), game.create()]], logS("neu", uid, {})]); } catch (e) { if (e instanceof Conflict) throw new Bad("Dieser Name ist schon vergeben"); throw e; }
+    await session(c.res, uid); return { rec };
+  },
+  async login(b, c) {
+    const n = String(b.name || "").toLowerCase().slice(0, 32), pw = String(b.pw || "").slice(0, 128); if (!brake("in" + c.ip, 20, 9e5) || !brake("ina" + n + "@" + c.ip, 8, 9e5) || !brake("inb" + n, 60, 9e5)) slow();
+    const u = await db.one("SELECT id,pw,ban FROM users WHERE lname=?", [n]); if (!await check(pw, u && u.pw)) throw new Bad("Name oder Passwort stimmt nicht", 403); if (u.ban) throw new Bad("Dieses Konto ist gesperrt", 403); await session(c.res, u.id); return {};
+  },
+  async recover(b, c) {
+    const n = String(b.name || "").toLowerCase().slice(0, 32); if (!brake("re" + c.ip, 6, 36e5) || !brake("rea" + n, 5, 36e5)) slow();
+    const u = await db.one("SELECT id,name,rec FROM users WHERE lname=?", [n]); if (!await check(cleanRec(b.rec), u && u.rec)) throw new Bad("Name oder Notfall-Code stimmt nicht", 403); const rec = newRec();
+    await db.tx([["UPDATE users SET pw=?,rec=? WHERE id=?", [await makeHash(goodPw(b.pw, u.name)), await makeHash(cleanRec(rec)), u.id], true], ["DELETE FROM sessions WHERE uid=?", [u.id]], logS("pwreset", u.id, {})]); await session(c.res, u.id); return { rec };
+  }
+};
+const isAdmin = u => !!adminName && u.name.toLowerCase() === adminName;
+const listRow = q => ({ id: q.id, seller: q.name, price: q.price, fish: JSON.parse(q.fish) });
+const AUTH = {
+  sync: (b, c) => lock([c.uid], async () => { const u = await player(c.uid); ready(u); if (!Array.isArray(b.ops) || b.ops.length > 60) throw new Bad("Ungültige Anfrage"); const { rep } = await step(u, b, b.ops); if (b.hello) { rep.name = u.name; rep.role = isAdmin(u) ? "admin" : ""; } return [u, rep]; }),
+  async market(b, c) {
+    if (b.a === "list") { const o = { new: "l.created DESC", low: "l.price ASC", high: "l.price DESC" }[Object.hasOwn({ new: 1, low: 1, high: 1 }, b.sort) ? b.sort : "new"]; const q = "SELECT l.id,l.price,l.fish,u.name FROM listings l JOIN users u ON u.id=l.uid WHERE u.ban=0"; const [l, m] = [await db.all(`${q} ORDER BY ${o} LIMIT 48`, []), await db.all(`${q} AND l.uid=? ORDER BY l.created`, [c.uid])]; return { l: l.map(listRow), mine: m.map(listRow), max: LIST_MAX }; }
+    if (b.a === "sell") return lock([c.uid], async () => {
+      const u = await player(c.uid); ready(u); const p = num(b.p, PRICE_MAX, 1); if ((await db.one("SELECT COUNT(*) n FROM listings WHERE uid=?", [c.uid])).n >= LIST_MAX) throw new Bad(`Höchstens ${LIST_MAX} Angebote gleichzeitig`); const lid = id();
+      const { rep } = await step(u, b, null, () => { if (game.level() < MIN_LV) return { err: `Der Markt öffnet ab Level ${MIN_LV}` }; const g = game.give([b.f], 0); if (g.err) return g; if (!g.fish.length) return { err: "Dieses Tier ist nicht mehr da" }; return game.keeps() || { json: JSON.stringify(g.fish[0]), sp: g.fish[0].sp }; }, r => [["INSERT INTO listings(id,uid,sp,price,fish,created) VALUES(?,?,?,?,?,?)", [lid, c.uid, r.sp, p, r.json, T()]], logS("angebot", c.uid, { lid, p, sp: r.sp })]); return [u, rep];
+    });
+    if (b.a === "back" || b.a === "buy") { const lid = okId(b.id); return lock([c.uid, "l" + lid], async () => {
+      const u = await player(c.uid); ready(u); const q = await db.one("SELECT l.*,u.name,u.ban FROM listings l JOIN users u ON u.id=l.uid WHERE l.id=?", [lid]); if (!q || (q.ban && q.uid !== c.uid)) throw new Bad("Das Angebot ist schon weg"); const own = q.uid === c.uid; if ((b.a === "back") !== own) throw new Bad(own ? "Das ist dein eigenes Angebot" : "Das ist nicht dein Angebot"); const f = JSON.parse(q.fish);
+      const { rep } = await step(u, b, null, () => { if (own) return game.get([f], 0, false); if (game.level() < MIN_LV) return { err: `Der Markt öffnet ab Level ${MIN_LV}` }; const g = game.give([], q.price); if (g.err) return g; const h = game.get([f], 0); if (h.err) return h; game.xp(); game.say(`${f.name} (${game.nameOf(f.sp)}) gehört jetzt dir`); return { ok: 1 }; }, () => [["DELETE FROM listings WHERE id=? AND price=?", [lid, q.price], true], ...(own ? [] : [mailS(q.uid, { f: [], c: q.price, x: 1, t: `${u.name} hat ${f.name} gekauft: +${q.price.toLocaleString("de-DE")} Münzen` })]), logS(own ? "zurueck" : "kauf", c.uid, { lid, p: q.price, von: q.uid, fisch: f.id })]); return [u, rep];
+    }); }
+    throw new Bad("Ungültige Anfrage");
+  },
+  async trade(b, c) {
+    if (b.a === "list") { const old = await db.all("SELECT id FROM trades WHERE created<? LIMIT 20", [T() - OFFER_DAYS * DAY]); for (const o of old) await closeTrade(o.id, null).catch(() => {}); const q = "SELECT t.*,x.name an,y.name bn FROM trades t JOIN users x ON x.id=t.a JOIN users y ON y.id=t.b WHERE ", f = t => ({ id: t.id, from: t.an, to: t.bn, give: JSON.parse(t.give), gc: t.gc, ws: t.ws, wc: t.wc, mask: t.mask }); return { in: (await db.all(q + "t.b=? AND x.ban=0 ORDER BY t.created DESC LIMIT 20", [c.uid])).map(f), out: (await db.all(q + "t.a=? ORDER BY t.created DESC", [c.uid])).map(f) }; }
+    if (b.a === "offer") { if (!brake("of" + c.uid, 20, 36e5)) slow(); const to = await db.one("SELECT id,name,ban FROM users WHERE lname=?", [String(b.to || "").toLowerCase().slice(0, 32)]); if (!to || to.ban) throw new Bad("Diesen Spieler gibt es nicht"); if (to.id === c.uid) throw new Bad("Mit dir selbst kannst du nicht tauschen"); const wc = num(b.wc, PRICE_MAX), gc = num(b.c, PRICE_MAX), ws = b.ws === "" || SPECIES.has(b.ws) ? b.ws : ""; return lock([c.uid], async () => {
+      const u = await player(c.uid); ready(u); if ((await db.one("SELECT COUNT(*) n FROM trades WHERE a=?", [c.uid])).n >= OFFER_MAX) throw new Bad(`Höchstens ${OFFER_MAX} offene Angebote`); if ((await db.one("SELECT COUNT(*) n FROM trades WHERE b=?", [to.id])).n >= 20) throw new Bad("Dieser Spieler hat gerade zu viele Angebote"); const tid = id();
+      const { rep } = await step(u, b, null, () => { if (game.level() < MIN_LV) return { err: `Tauschen geht ab Level ${MIN_LV}` }; if (ws && !game.can(ws)) return { err: "Diese Art hast du noch nicht freigeschaltet" }; const g = game.give(b.mine, gc); if (g.err) return g; if (!g.fish.length && !g.coins) return { err: "Leg einen Fisch oder Münzen ins Angebot" }; return game.keeps() || { json: JSON.stringify([...g.fish]), mask: game.mask() }; }, r => [["INSERT INTO trades(id,a,b,give,gc,ws,wc,mask,created) VALUES(?,?,?,?,?,?,?,?,?)", [tid, c.uid, to.id, r.json, gc, ws, wc, r.mask, T()]], logS("tauschangebot", c.uid, { tid, an: to.id, gc, wc })]); return [u, rep];
+    }); }
+    const tid = okId(b.id); if (b.a === "close") { await closeTrade(tid, c.uid); return lock([c.uid], async () => { const u = await player(c.uid); return [u, (await step(u, { ...b, hello: 1 }, [])).rep]; }); }
+    if (b.a === "accept") return lock([c.uid, "t" + tid], async () => {
+      const u = await player(c.uid); ready(u); const t = await db.one("SELECT t.*,x.name an,x.ban FROM trades t JOIN users x ON x.id=t.a WHERE t.id=? AND t.b=?", [tid, c.uid]); if (!t || t.ban) throw new Bad("Das Angebot gibt es nicht mehr"); const pay = num(b.c, PRICE_MAX); if (pay < t.wc) throw new Bad(`${t.an} möchte ${t.wc} Münzen`); const keys = game.species();
+      const { rep } = await step(u, b, null, () => { if (game.level() < MIN_LV) return { err: `Tauschen geht ab Level ${MIN_LV}` }; const g = game.give(b.mine, pay); if (g.err) return g; if (t.ws && !g.fish.some(f => f.sp === t.ws)) return { err: `${t.an} möchte: ${game.nameOf(t.ws)}` }; if (g.fish.some(f => t.mask[keys.indexOf(f.sp)] !== "1")) return { err: `${t.an} hat diese Art noch nicht freigeschaltet` }; const h = game.get(JSON.parse(t.give), t.gc); if (h.err) return h; const k = game.keeps(); if (k) return k; game.xp(); game.say("Tausch geglückt!"); return { json: JSON.stringify([...g.fish]) }; }, r => [["DELETE FROM trades WHERE id=?", [tid], true], mailS(t.a, { f: JSON.parse(r.json), c: pay, x: 1, t: `${u.name} hat deinen Tausch angenommen` }), logS("tausch", c.uid, { tid, mit: t.a, gegeben: JSON.parse(r.json).map(f => f.id), pay, bekommen: JSON.parse(t.give).map(f => f.id), gc: t.gc })]); return [u, rep];
+    });
+    throw new Bad("Ungültige Anfrage");
+  },
+  async report(b, c) { if (!brake("rp" + c.uid, 10, DAY)) slow(); const t = await db.one("SELECT id FROM users WHERE lname=?", [String(b.name || "").toLowerCase().slice(0, 32)]); if (!t || t.id === c.uid) throw new Bad("Diesen Spieler gibt es nicht"); await db.tx([["INSERT INTO reports(id,target,by_uid,created) VALUES(?,?,?,?) ON CONFLICT DO NOTHING", [id(), t.id, c.uid, T()]]]); return { ok: 1 }; },
+  async logout(b, c) { await db.tx([["DELETE FROM sessions WHERE h=?", [c.sh]]]); setCookie(c.res, "", 0); return {}; },
+  async account(b, c) {
+    if (b.a === "others") { await db.tx([["DELETE FROM sessions WHERE uid=? AND h<>?", [c.uid, c.sh]]]); return { ok: 1 }; }
+    if (b.a === "export") return lock([c.uid], async () => { if (!brake("ex" + c.uid, 5, 36e5)) slow(); const u = await player(c.uid), q = await db.one("SELECT name,created,seen FROM users WHERE id=?", [c.uid]); return { data: { konto: q, spielstand: JSON.parse(glue(u.keys)), angebote: await db.all("SELECT price,fish,created FROM listings WHERE uid=?", [c.uid]), tausche: await db.all("SELECT give,gc,ws,wc,created FROM trades WHERE a=?", [c.uid]), protokoll: await db.all("SELECT created,kind,info FROM log WHERE uid=?", [c.uid]) } }; });
+    if (!brake("ac" + c.uid, 6, 9e5)) slow(); const q = await db.one("SELECT name,pw FROM users WHERE id=?", [c.uid]); if (!await check(String(b.pw || "").slice(0, 128), q && q.pw)) throw new Bad("Das Passwort stimmt nicht", 403);
+    if (b.a === "pw") { await db.tx([["UPDATE users SET pw=? WHERE id=?", [await makeHash(goodPw(b.neu, q.name)), c.uid], true], ["DELETE FROM sessions WHERE uid=? AND h<>?", [c.uid, c.sh]], logS("pwneu", c.uid, {})]); return { ok: 1 }; }
+    if (b.a === "delete") { for (const t of await db.all("SELECT id FROM trades WHERE b=?", [c.uid])) await closeTrade(t.id, c.uid).catch(() => {}); return lock([c.uid], async () => { users.delete(c.uid); await db.tx(["users WHERE id", "sessions WHERE uid", "mail WHERE uid", "listings WHERE uid", "trades WHERE a", "trades WHERE b", "log WHERE uid", "reports WHERE target", "reports WHERE by_uid"].map(w => [`DELETE FROM ${w}=?`, [c.uid]])); setCookie(c.res, "", 0); return { ok: 1 }; }); }
+    throw new Bad("Ungültige Anfrage");
+  },
+  async admin(b, c) {
+    const u = await player(c.uid); if (!isAdmin(u)) throw new Bad("Nicht erlaubt", 403); if (b.a === "reports") return { l: await db.all("SELECT u.name target,COUNT(*) n FROM reports r JOIN users u ON u.id=r.target WHERE u.ban=0 GROUP BY r.target ORDER BY n DESC LIMIT 50", []) };
+    if (b.a !== "ban" && b.a !== "unban") throw new Bad("Ungültige Anfrage"); const t = await db.one("SELECT id FROM users WHERE lname=?", [String(b.name || "").toLowerCase().slice(0, 32)]); if (!t || t.id === c.uid) throw new Bad("Diesen Spieler gibt es nicht");
+    return lock([t.id], async () => { const p = users.get(t.id); if (p && p.dirty) await commit(p, p.keys); await db.tx([["UPDATE users SET ban=? WHERE id=?", [b.a === "ban" ? 1 : 0, t.id], true], ["DELETE FROM sessions WHERE uid=?", [t.id]], logS(b.a, t.id, { von: c.uid })]); users.delete(t.id); return { ok: 1 }; });
+  }
+};
+/* Angebot beenden: alles geht per Post an den Absender zurück */
+async function closeTrade(tid, uid) { return lock(["t" + tid], async () => { const t = await db.one("SELECT * FROM trades WHERE id=?", [tid]); if (!t || (uid && t.a !== uid && t.b !== uid)) throw new Bad("Das Angebot gibt es nicht mehr"); await db.tx([["DELETE FROM trades WHERE id=?", [tid], true], mailS(t.a, { f: JSON.parse(t.give), c: t.gc, t: uid === t.a ? "Angebot zurückgezogen" : uid ? "Dein Tauschangebot wurde abgelehnt. Alles ist wieder da." : "Dein Tauschangebot ist abgelaufen. Alles ist wieder da." }), logS("tauschende", t.a, { tid })]); }); }
+
+/* ---------- Webserver ---------- */
+const ipOf = q => String(PROD ? q.headers["cf-connecting-ip"] || q.headers["true-client-ip"] || String(q.headers["x-forwarded-for"] || "").split(",").pop().trim() || q.socket.remoteAddress : q.socket.remoteAddress).slice(0, 64).replace(/^((?:[0-9a-f]{0,4}:){4}).*$/i, "$1");
+const body = (q, max) => new Promise((ok, no) => { let n = 0; const l = []; q.on("data", d => { n += d.length; if (n > max) { no(new Bad("Zu viele Daten", 413)); q.destroy(); } else l.push(d); }); q.on("end", () => { try { const o = JSON.parse(Buffer.concat(l).toString("utf8") || "{}"); if (!o || typeof o !== "object" || Array.isArray(o)) throw 0; ok(o); } catch { no(new Bad("Ungültige Anfrage")); } }); q.on("error", no); });
+const out = (q, res, code, text) => { const h = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...HEAD }; if (text.length > 1400 && /\bgzip\b/.test(q.headers["accept-encoding"] || "")) { h["Content-Encoding"] = "gzip"; text = gzipSync(text, { level: 5 }); } res.writeHead(code, h).end(text); };
+const server = http.createServer(async (q, res) => {
+  try {
+    const path = (q.url || "/").split("?")[0]; if (path === "/healthz") return res.writeHead(200, { "Content-Type": "text/plain", ...HEAD }).end("ok");
+    const ip = ipOf(q); if (!brake("ip" + ip, 240, 6e4)) return out(q, res, 429, JSON.stringify({ error: "Zu viele Anfragen" }));
+    if (q.method === "GET" || q.method === "HEAD") { const p = Object.hasOwn(PAGES, path) ? PAGES[path] : null; if (!p) return res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", ...HEAD }).end("Nicht gefunden"); const h = { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": p.csp, "Cache-Control": "no-cache", ETag: p.tag, Vary: "Accept-Encoding", ...HEAD }; if (q.headers["if-none-match"] === p.tag) return res.writeHead(304, h).end(); const z = /\bgzip\b/.test(q.headers["accept-encoding"] || ""); if (z) h["Content-Encoding"] = "gzip"; return res.writeHead(200, h).end(q.method === "HEAD" ? undefined : z ? p.z : p.b); }
+    if (q.method !== "POST" || !path.startsWith("/api/")) return res.writeHead(405, HEAD).end();
+    /* Schutz gegen Anfragen, die eine fremde Webseite im Namen des Spielers schickt */
+    let o = null; try { o = q.headers.origin && new URL(q.headers.origin).host; } catch { o = "?"; } if (q.headers["x-riff"] !== "1" || !/^application\/json\b/.test(q.headers["content-type"] || "") || (o !== null && o !== undefined && o !== q.headers.host)) throw new Bad("Nicht erlaubt", 403);
+    const name = path.slice(5), b = await body(q, 48 * 1024), c = { ip, res };
+    if (Object.hasOwn(OPEN, name)) return out(q, res, 200, JSON.stringify(await OPEN[name](b, c)));
+    if (!Object.hasOwn(AUTH, name)) throw new Bad("Nicht gefunden", 404);
+    const tok = (q.headers.cookie || "").split(/;\s*/).map(x => x.split("=")).find(x => x[0] === COOKIE)?.[1]; if (!tok || !/^[\w-]{43}$/.test(tok)) throw new Bad("Bitte melde dich an", 401);
+    const sh = sha(tok), s = await db.one("SELECT uid,exp FROM sessions WHERE h=?", [sh]); if (!s || s.exp < T()) throw new Bad("Bitte melde dich an", 401); c.uid = s.uid; c.sh = sh; if (!brake("u" + s.uid, 150, 6e4)) slow();
+    /* dieselbe Anfrage noch einmal (Netzfehler): alte Antwort schicken, nichts doppelt ausführen */
+    const rid = typeof b.rid === "string" && /^\w{8,40}$/.test(b.rid) ? name + b.rid : null, mine = replies.get(s.uid) || [], seen = rid && mine.find(x => x.r === rid); if (seen) return out(q, res, 200, await seen.p);
+    const job = (async () => { const r = await AUTH[name](b, c); return Array.isArray(r) ? (name === "sync" ? render(r[0], r[1]) : `{"sync":${render(r[0], r[1])}}`) : JSON.stringify(r); })(); if (rid) { const e = { r: rid, p: job, t: T() }; replies.set(s.uid, [...mine, e].slice(-4)); job.catch(() => replies.set(s.uid, (replies.get(s.uid) || []).filter(x => x !== e))); } out(q, res, 200, await job);
+  } catch (e) { const known = e instanceof Bad; if (!known) console.error(new Date().toISOString(), q.url, e.stack || e); if (!res.headersSent) out(q, res, known ? e.status : 500, JSON.stringify({ error: known ? e.message : "Da ist etwas schiefgelaufen. Bitte versuch es gleich noch einmal." })); else res.destroy(); }
+});
+const replies = new Map(); setInterval(() => { const n = T(); for (const [k, v] of replies) if (!v.length || n - v[v.length - 1].t > 9e4) replies.delete(k); }, 2e4).unref();
+/* Aufräumen: abgelaufene Anmeldungen, altes Protokoll, liegengebliebene Tauschangebote */
+const tidy = async () => { try { await db.tx([["DELETE FROM sessions WHERE exp<?", [T()]], ["DELETE FROM log WHERE created<?", [T() - 90 * DAY]]]); for (const o of await db.all("SELECT id FROM trades WHERE created<? LIMIT 50", [T() - OFFER_DAYS * DAY])) await closeTrade(o.id, null).catch(() => {}); } catch (e) { console.error("Aufräumen:", e.message); } }; tidy(); setInterval(tidy, 6 * 36e5).unref();
+server.headersTimeout = 15000; server.requestTimeout = 30000; server.keepAliveTimeout = 65000; server.maxRequestsPerSocket = 500;
+let ending = false; const end = async () => { if (ending) return; ending = true; server.close(); server.closeIdleConnections(); await flushAll(true); await db.close(); process.exit(0); }; process.on("SIGTERM", end); process.on("SIGINT", end);
+process.on("unhandledRejection", e => console.error("Fehler:", e && e.message));
+server.listen(PORT, () => console.log(`Riffgarten läuft auf Port ${PORT}${PROD ? "" : ": http://localhost:" + PORT}`));
