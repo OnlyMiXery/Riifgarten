@@ -15,6 +15,7 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY,target TEXT NOT NULL,by_uid TEXT NOT NULL,created INTEGER NOT NULL,UNIQUE(target,by_uid))",
   "CREATE TABLE IF NOT EXISTS log(id TEXT PRIMARY KEY,created INTEGER NOT NULL,kind TEXT NOT NULL,uid TEXT NOT NULL,info TEXT NOT NULL)",
   "CREATE INDEX IF NOT EXISTS g_c ON log(created)",
+  "CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY,v INTEGER NOT NULL)",
   /* Wächter: schlägt fehl, wenn eine Änderung nicht genau eine Zeile getroffen hat */
   "CREATE TABLE IF NOT EXISTS guard(ok INTEGER NOT NULL)"
 ];

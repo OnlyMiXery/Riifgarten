@@ -20,7 +20,5 @@ services:
         sync: false
       - key: ADMIN_USER
         sync: false
-      - key: INVITE_CODE
-        sync: false
       - key: ADMIN_CODE
         generateValue: true
