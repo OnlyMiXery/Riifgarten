@@ -500,7 +500,7 @@ const CFG={
   hungerHours:24,             /* von satt bis ganz leer */
   algaeEvery:3*HOUR, algaeMax:20, /* gilt bei 3 Fischen */
   loadBase:.55, loadPerFish:.15,   /* Belastung: 3 Fische = 1-fach, 10 Fische = gut 2-fach */
-  fishPerTank:10, botPerTank:8, nests:3,    /* Eier und Babys je Zuchtbox */
+  fishPerTank:10, botPerTank:8, nests:3,    /* Eier und Babys je Brutbox */
   /* Jedes erwachsene Tier legt alle halbe Stunde Münzen ab, je Seltenheit: Gewöhnlich 1, Ungewöhnlich 1,5, besondere 3 bis 10 */
   coinHalf:[1,1.5,3,6,9], coinMax:2, coinMaxTop:10,
   offlineShare:.5,            /* Anteil des Verdienstes, wenn das Spiel zu ist */
@@ -908,7 +908,7 @@ function makeChild(p,q){
   const g=k=>{const c=mixGene(p[k],q[k]);return hy&&Math.random()<.6?mixGene(s[k],s[k]):c;};
   return mkFish(sp,{a:g("a"),b:g("b"),c:g("c"),pat:hy?s.pat:pick([p.pat,q.pat,s.pat]),mut,bred:true,par:[SP[p.sp].n,SP[q.sp].n]});
 }
-/* Zuchtbox: haengt im Becken, haelt zwei Eltern, Eier und junge Babys */
+/* Brutbox: haengt im Becken, haelt zwei Eltern, Eier und junge Babys */
 const BOX={x:1190,y:46,w:370,h:220};
 const inRect=(x,y)=>x>BOX.x&&x<BOX.x+BOX.w&&y>BOX.y&&y<BOX.y+BOX.h;
 const pairOf=t=>(t.box=(t.box||[]).filter(i=>t.fish.some(f=>f.id===i))).map(i=>t.fish.find(f=>f.id===i));
@@ -920,7 +920,7 @@ const whyNot=f=>phaseOf(f)?"ist krank":!isAdult(f)?"ist noch zu jung":f.rest>now
 function intoBox(f,t){
   if(inBox(f,t))return true;const w=whyNot(f);
   if(w){toast(`${f.name} ${w}`);return false;}
-  if(pairOf(t).length>=2){toast("In der Zuchtbox sind schon zwei Fische");return false;}
+  if(pairOf(t).length>=2){toast("In der Brutbox sind schon zwei Fische");return false;}
   t.box.push(f.id);const r=rt(f);if(!inRect(r.x,r.y)){r.x=BOX.x+BOX.w/2;r.y=BOX.y+90;}snd(480,.12);return true;
 }
 const outOfBox=(f,t)=>{t.box=(t.box||[]).filter(i=>i!==f.id);};
@@ -2574,65 +2574,102 @@ function drawDeco(g,d,t){if(d.gh&&!d.in){d.in=1;const a=g.globalAlpha;g.globalAl
   const z=ds_(d),yy=dY(d);footShadow(g,d,z,yy);g.save();g.translate(d.x,yy);if(d.flip)g.scale(-1,1);g.scale(z,z);DHZ=d.y<772?1:0;paintDeco(g,d.k,t);DHZ=0;g.restore();footSand(g,d,yy);if(tool==="edit"&&selDeco===d.id){g.setLineDash([10,8]);P(g,g=>g.rect(d.x-DW[d.k]*z-8,yy-DH[d.k]*z-8,(DW[d.k]*z+8)*2,DH[d.k]*z+16),null,"#fff",3);g.setLineDash([]);}}
 const EGG=i=>({x:BOX.x+62+i*123,y:BOX.y+BOX.h-30}),BTN={get x(){return BOX.x+30;},get y(){return BOX.y+BOX.h+12;},w:BOX.w-60,h:54};
 function deadPos(f,i,t){return{x:V.x+260+(i%5)*165,y:V.y+V.hud+50+Math.sin(t*.9+i*2)*7+Math.floor(i/6)*70};}
-/* Ecken des Glaskastens: Großbuchstaben = vorne, klein = hinten; rechts liegt er an der Wand an */
+/* ---------- Brutbox: rechteckiger Kasten aus klarem Acrylglas, eingehängt am Beckenrand ----------
+   Großbuchstaben = vordere Kanten, klein = hintere. Man schaut leicht von oben in die Box */
 function boxCorners(){
-  const L=BOX.x,R=BOX.x+BOX.w,T=BOX.y,B=BOX.y+BOX.h,vx=V.x+V.w/2,vy=T+BOX.h*.5,k=.925,m=(v,o)=>o+(v-o)*k;
-  return{L,R,T,B,l:m(L,vx)+10,r:m(R,vx),t:m(T,vy)+6,b:m(B,vy)-12};
+  const L=BOX.x,R=BOX.x+BOX.w,T=BOX.y,B=BOX.y+BOX.h,vx=V.x+V.w/2,vy=T+BOX.h*.27,k=.87,m=(v,o)=>o+(v-o)*k;
+  return{L,R,T,B,l:m(L,vx),r:m(R,vx),t:m(T,vy),b:m(B,vy)};
 }
+/* Die festen Teile werden einmal gezeichnet und dann nur noch eingeblendet */
+const BXA={key:"",a:null,b:null};
+function boxArt(g,n,hot){
+  const c=boxCorners(),w=room(),key=[c.L,c.T,V.x,V.y,V.w,scale,hot].join();
+  if(BXA.key!==key){BXA.key=key;for(const q of["a","b"]){const e=BXA[q]||(BXA[q]=document.createElement("canvas")),x0=c.l-60,y0=V.y,x1=c.R+34,y1=c.B+70;e.width=Math.max(1,Math.ceil((x1-x0)*scale));e.height=Math.max(1,Math.ceil((y1-y0)*scale));const z=e.getContext("2d");z.setTransform(scale,0,0,scale,-x0*scale,-y0*scale);(q==="a"?boxBack:boxFace)(z,c,w,hot);e._r=[x0,y0,e.width/scale,e.height/scale];}}
+  const e=BXA[n];g.drawImage(e,...e._r);
+}
+const quad=(g,f,...a)=>P(g,g=>{g.moveTo(...a[0]);for(const z of a.slice(1))g.lineTo(...z);g.closePath();},f);
+/* poliertes Acryl: helle Kante mit grünblauem Schimmer daneben */
+function acryl(g,x,y,X,Y,w=1){const p=g=>{g.moveTo(x,y);g.lineTo(X,Y);};P(g,p,null,`rgba(40,120,130,${.34*w})`,6.5);P(g,p,null,`rgba(190,240,240,${.5*w})`,3.6);P(g,p,null,`rgba(255,255,255,${.85*w})`,1.3);}
+function boxBack(g,c,w,hot){
+  const{L,R,T,B,l,r,t,b}=c,u=rng(77);let q;
+  /* Schatten auf Rück- und Seitenwand */
+  g.save();g.filter=`blur(${11*scale}px)`;quad(g,"rgba(2,22,32,.36)",[l-20,t+34],[R,T+34],[R+6,B+30],[l-20,B+26]);g.restore();
+  /* Wasser in der Box, dann die Scheiben */
+  quad(g,hot?"rgba(255,232,150,.3)":"rgba(196,238,238,.13)",[L,T],[R,T],[R,B],[L,B]);
+  q=g.createLinearGradient(0,t,0,b);q.addColorStop(0,"rgba(226,250,252,.2)");q.addColorStop(1,"rgba(120,196,204,.24)");quad(g,q,[l,t],[r,t],[r,b],[l,b]);
+  q=g.createLinearGradient(l,0,L,0);q.addColorStop(0,"rgba(210,246,248,.34)");q.addColorStop(1,"rgba(120,190,198,.2)");quad(g,q,[L,T],[l,t],[l,b],[L,B]);
+  q=g.createLinearGradient(r,0,R,0);q.addColorStop(0,"rgba(10,60,72,.2)");q.addColorStop(1,"rgba(200,240,244,.18)");quad(g,q,[r,t],[R,T],[R,B],[r,b]);
+  /* Schlitze für den Wasseraustausch: hinten und links */
+  const slot=(x,y,h,z)=>{P(g,g=>g.roundRect(x-z/2,y,z,h,z/2),"rgba(6,50,62,.5)");P(g,g=>{g.moveTo(x+z/2+.6,y+2);g.lineTo(x+z/2+.6,y+h-2);},null,"rgba(255,255,255,.6)",1);};
+  for(let i=0;i<13;i++)slot(l+46+i*15,t+38,34,4.4);
+  for(let i=0;i<3;i++){const a=.28+i*.22,x=L+(l-L)*a,y=T+(t-T)*a;slot(x,y+42,38,3.6);}
+  /* Boden: feiner Kies, nach hinten kleiner */
+  const top=8,ed=(x,a)=>Math.sin(x*.045+a)*2.2+Math.sin(x*.11+a*3)*1.1;
+  const bed=g=>{g.moveTo(L+3,B-3);g.lineTo(L+3,B-top-7);g.lineTo(l+3,b-top);for(let x=l+3;x<r;x+=9)g.lineTo(x,b-top+ed(x,1)*.6);g.lineTo(r-2,b-top);g.lineTo(R-3,B-top-7);g.lineTo(R-3,B-3);g.closePath();};
+  q=g.createLinearGradient(0,b-top,0,B);q.addColorStop(0,"#a98f63");q.addColorStop(.6,"#c9ad7a");q.addColorStop(1,"#8f744a");P(g,bed,q);
+  g.save();g.beginPath();bed(g);g.clip();const C=["#e8d6ad","#cfb487","#b08e5c","#8d6f47","#f3ead4","#9c8a72","#c79a62"];
+  for(let i=0;i<1500;i++){const k=i/1500,y=b-top+k*(B-b+top),z=.75+k*1.75,x=l-30+u()*(R-l+34);g.fillStyle=C[Math.floor(u()*C.length)];g.globalAlpha=.55+u()*.45;g.beginPath();g.ellipse(x,y+u()*3,z*(.8+u()*.7),z*(.55+u()*.35),u()*3,0,7);g.fill();if(k>.5&&u()<.35){g.globalAlpha=.4;g.fillStyle="#4a3820";g.beginPath();g.ellipse(x+.5,y+z*.9,z,z*.35,0,0,7);g.fill();}}
+  g.globalAlpha=1;q=g.createLinearGradient(l-10,0,L+90,0);q.addColorStop(0,"rgba(40,28,10,.4)");q.addColorStop(1,"rgba(40,28,10,0)");g.fillStyle=q;g.fillRect(l-10,b-20,L-l+100,B-b+30);q=g.createLinearGradient(R-90,0,R,0);q.addColorStop(0,"rgba(40,28,10,0)");q.addColorStop(1,"rgba(40,28,10,.4)");g.fillStyle=q;g.fillRect(R-90,b-20,90,B-b+30);g.restore();
+  /* Steigrohr mit Luftschlauch in der hinteren Ecke */
+  const X=r-26,y0=t+34,y1=b-6;q=g.createLinearGradient(X-8,0,X+8,0);q.addColorStop(0,"rgba(230,250,252,.75)");q.addColorStop(.25,"rgba(160,214,220,.2)");q.addColorStop(.7,"rgba(120,190,198,.22)");q.addColorStop(1,"rgba(240,253,255,.7)");P(g,g=>g.roundRect(X-8,y0,16,y1-y0,3),q,"rgba(255,255,255,.5)",1);
+  P(g,g=>g.roundRect(X-13,y1-24,26,26,4),"#2c4a50","rgba(8,30,36,.8)",1);P(g,g=>{for(let i=0;i<5;i++){g.moveTo(X-9,y1-19+i*4.4);g.lineTo(X+9,y1-19+i*4.4);}},null,"rgba(150,196,200,.55)",1.2);
+  P(g,g=>{g.moveTo(X+4,y1-20);g.bezierCurveTo(X+17,y1-70,X+13,t+60,X+15,t-4);},null,"rgba(20,70,80,.35)",4.4);P(g,g=>{g.moveTo(X+4,y1-20);g.bezierCurveTo(X+17,y1-70,X+13,t+60,X+15,t-4);},null,"rgba(236,252,253,.8)",2.6);
+  /* Wasserspiegel in der Box */
+  quad(g,"rgba(236,254,255,.26)",[L,T+21],[l,t+15],[r,t+15],[R,T+21]);P(g,g=>{g.moveTo(L,T+21);g.lineTo(l,t+15);g.lineTo(r,t+15);g.lineTo(R,T+21);},null,"rgba(255,255,255,.7)",1.3);
+  /* hintere Kanten */
+  acryl(g,l,t,l,b,.75);acryl(g,r,t,r,b,.6);acryl(g,l,b,r,b,.6);acryl(g,L,B,l,b,.7);acryl(g,R,B,r,b,.55);
+  /* Rahmen oben: hinten, links, rechts */
+  quad(g,"#9fb2b7",[l-3,t-6],[r+3,t-6],[r+3,t+5],[l-3,t+5]);quad(g,"#dfe8ea",[l-3,t-6],[r+3,t-6],[r+3,t-2.500],[l-3,t-2.500]);
+  quad(g,"#b4c4c8",[L-5,T-8],[l-3,t-6],[l-3,t+5],[L-5,T+8]);quad(g,"#eef4f5",[L-5,T-8],[l-3,t-6],[l+4,t-6],[L+6,T-8]);
+  quad(g,"#8ea2a8",[R-2,T-8],[r-2,t-6],[r-2,t+5],[R-2,T+8]);
+}
+/* Vorderseite: Scheibe, Kanten, Rahmen und die beiden Halter über dem Beckenrand */
+function boxFace(g,c,w,hot){
+  const{L,R,T,B,l,r,t,b}=c,rim=x=>V.y+clamp((V.x+V.w-x)/(V.x+V.w-w.r),0,1)*(w.t-V.y);let q;
+  g.save();g.beginPath();g.rect(L,T,R-L,B-T);g.clip();
+  /* Spiegelung auf der Frontscheibe */
+  q=g.createLinearGradient(L,T,L+170,B);q.addColorStop(0,"rgba(255,255,255,.3)");q.addColorStop(.7,"rgba(255,255,255,.05)");q.addColorStop(1,"rgba(255,255,255,0)");quad(g,q,[L+34,T],[L+92,T],[L+8,B],[L-50,B]);quad(g,"rgba(255,255,255,.08)",[L+106,T],[L+120,T],[L+36,B],[L+22,B]);
+  q=g.createLinearGradient(R-90,0,R,0);q.addColorStop(0,"rgba(255,255,255,0)");q.addColorStop(1,"rgba(255,255,255,.13)");g.fillStyle=q;g.fillRect(R-90,T,90,B-T);
+  P(g,g=>{g.moveTo(L,T+21);g.lineTo(R,T+21);},null,"rgba(255,255,255,.75)",1.4);g.restore();
+  if(hot)P(g,g=>g.rect(L,T,R-L,B-T),null,"rgba(255,214,100,.9)",7);
+  acryl(g,L,T,L,B);acryl(g,R,T,R,B);acryl(g,L,B,R,B);
+  P(g,g=>{for(const x of[L,R])g.rect(x-2.5,B-2.5,5,5);},"rgba(255,255,255,.9)");
+  /* Halter: breite Metallbügel, die innen an der Box sitzen und über den Rand greifen */
+  for(const[a,z]of[[.74,.13],[.12,.15]]){
+    const x=R+(r-R)*a,X=R+(r-R)*(a+z),y=T+(t-T)*a,yb=y+40,rx=rim(x)-5,rX=rim(X)-5,k=10;
+    g.save();g.filter=`blur(${3*scale}px)`;quad(g,"rgba(4,26,34,.4)",[x+5,rx+10],[X+5,rX+10],[X+5,yb+6],[x+5,yb+6]);g.restore();
+    q=g.createLinearGradient(X,0,x,0);q.addColorStop(0,"#8c9ca2");q.addColorStop(.3,"#eef4f6");q.addColorStop(.55,"#c3cfd3");q.addColorStop(1,"#79898f");
+    quad(g,q,[X,rX],[x,rx],[x,yb],[X,yb]);
+    /* Umschlag oben, zeigt die Blechdicke */
+    quad(g,"#f7fbfc",[X,rX],[x,rx],[x+k,rx-3],[X+k,rX-3]);quad(g,"#7c8c92",[x,rx],[x+k,rx-3],[x+k,rx+13],[x+k-3,rx+14],[x+k-3,rx+2],[x,rx+4]);
+    P(g,g=>{g.moveTo(X,rX);g.lineTo(X,yb);g.lineTo(x,yb);g.lineTo(x,rx);},null,"rgba(30,50,58,.45)",1);
+    const m=(x+X)/2;P(g,g=>g.arc(m,y+25,4.2,0,7),"#5f7077","#34444a",1);P(g,g=>g.arc(m-1,y+24,1.7,0,7),"#dbe6e9");
+  }
+  /* vorderer Rahmen mit Schild */
+  g.save();g.shadowColor="rgba(3,28,36,.5)";g.shadowBlur=7*scale;g.shadowOffsetY=3*scale;q=g.createLinearGradient(0,T-9,0,T+13);q.addColorStop(0,"#fff");q.addColorStop(.18,"#e9f0f2");q.addColorStop(.7,"#cbd7da");q.addColorStop(1,"#97a9ae");P(g,g=>g.roundRect(L-6,T-9,R-L+12,22,3),q);g.restore();
+  P(g,g=>g.roundRect(L-6,T-9,R-L+12,22,3),null,"rgba(40,66,74,.45)",1);P(g,g=>{g.moveTo(L-3,T-7);g.lineTo(R+3,T-7);},null,"rgba(255,255,255,.95)",1.4);
+  g.font="700 15px RG,Segoe UI,sans-serif";g.textAlign="left";g.fillStyle="rgba(255,255,255,.9)";g.fillText("Brutbox",L+10,T+8.4);g.fillStyle="#2b4c55";g.fillText("Brutbox",L+10,T+7.400);
+}
+/* kleine Pflanzen, sie wiegen sich im Wasser */
+const boxPlant=(g,k,x,y,h,t,fl)=>{const s=h/DH[k];g.save();g.translate(x,y);g.scale(fl?-s:s,s);paintDeco(g,k,t);g.restore();};
 function drawBox(g,k,t){
-  const hot=held&&held.on&&inRect(mouse.x,mouse.y);
-  const c=boxCorners(),q=(f,...a)=>P(g,g=>{g.moveTo(...a[0]);for(const z of a.slice(1))g.lineTo(...z);g.closePath();},f);
-  /* Schatten auf der Seitenwand */
-  g.save();g.filter="none";q("rgba(3,20,28,.2)",[c.r,c.t+16],[c.R,c.T+20],[c.R,c.B+30],[c.r,c.b+22]);g.restore();
-  /* Glas: Rückseite und Seiten, nach unten kräftiger */
-  let l=g.createLinearGradient(0,c.t,0,c.b);l.addColorStop(0,hot?"rgba(255,244,190,.5)":"rgba(214,246,248,.16)");l.addColorStop(1,hot?"rgba(255,226,140,.3)":"rgba(120,205,215,.34)");
-  q(l,[c.l,c.t],[c.r,c.t],[c.r,c.b],[c.l,c.b]);
-  q("rgba(150,220,228,.2)",[c.r,c.t],[c.R,c.T],[c.R,c.B],[c.r,c.b]);
-  q("rgba(235,252,255,.12)",[c.L,c.T],[c.l,c.t],[c.l,c.b],[c.L,c.B]);
-  /* warmes Licht von der Leuchtleiste */
-  l=g.createLinearGradient(0,c.T,0,c.B);l.addColorStop(0,"rgba(255,240,190,.5)");l.addColorStop(.75,"rgba(255,240,190,0)");q(l,[c.L+34,c.T],[c.R-34,c.T],[c.R-6,c.B],[c.L+6,c.B]);
-  P(g,g=>{for(const[a,b,d,e]of[[c.l,c.t,c.l,c.b],[c.r,c.t,c.r,c.b],[c.l,c.b,c.r,c.b],[c.l,c.t,c.r,c.t],[c.L,c.B,c.l,c.b],[c.R,c.B,c.r,c.b]]){g.moveTo(a,b);g.lineTo(d,e);}},null,"rgba(255,255,255,.34)",1.4);
-  /* weicher Sandhügel */
-  l=g.createLinearGradient(0,c.b-22,0,c.B);l.addColorStop(0,"#e9d3a0");l.addColorStop(1,"#f8e9c4");
-  P(g,g=>{g.moveTo(c.L+3,c.B-3);g.lineTo(c.L+3,c.B-13);g.bezierCurveTo(c.l+50,c.b-22,c.l+130,c.b-2,c.l+190,c.b-9);g.bezierCurveTo(c.r-70,c.b-17,c.r-30,c.b-15,c.R-3,c.B-15);g.lineTo(c.R-3,c.B-3);g.closePath();},l);
-  P(g,g=>{const u=rng(61);for(let i=0;i<34;i++){const x=c.L+12+u()*(c.R-c.L-24),y=c.B-12+u()*8;g.moveTo(x+2,y);g.ellipse(x,y,1.9,1.2,0,0,7);}},"rgba(176,132,70,.5)");
-  /* zarte Pflanzen links und rechts, Moosball */
-  const leaf=(x,y,h,a,col)=>P(g,g=>{const e=x+a+Math.sin(t*1.2+x)*5;g.moveTo(x-3.5,y);g.quadraticCurveTo(x-7,y-h*.6,e,y-h);g.quadraticCurveTo(x+7,y-h*.5,x+3.5,y);},col);
-  [[15,78,-9],[24,104,-2],[33,66,8],[42,44,13]].forEach(([x,h,a],i)=>leaf(c.L+x,c.B-10,h,a,["#3fa56b","#57bd7a","#2f8f63","#74cc86"][i]));
-  [[36,52,-9],[27,82,-3],[17,60,6]].forEach(([x,h,a],i)=>leaf(c.R-x,c.B-10,h,a,["#d77fa6","#e795b6","#c4688f"][i]));
-  /* feine Luftperlen */
-  for(let i=0;i<6;i++){const v=(t*.16+i/6)%1;P(g,g=>g.arc(c.R-62+Math.sin(v*9+i)*4,c.B-16-v*(BOX.h-44),1.6+v*1.8,0,7),`rgba(255,255,255,${.22*(1-v)})`,`rgba(255,255,255,${.8*(1-v)})`,1);}
-  /* Eier in kleinen Nestern */
+  const c=boxCorners();boxArt(g,"a",!!(held&&held.on&&inRect(mouse.x,mouse.y)));
+  boxPlant(g,"vallis",c.l+44,c.b-3,104,t);boxPlant(g,"gras",c.L+30,c.B-13,66,t+2,1);boxPlant(g,"moos",c.r-84,c.b,24,t);
+  /* Luft perlt im Steigrohr und an der Oberfläche */
+  const X=c.r-26;for(let i=0;i<7;i++){const v=(t*.34+i/7)%1,y=c.b-34-v*(c.b-c.t-54);P(g,g=>g.arc(X+Math.sin(v*14+i*2)*3.4,y,1.7+v*1.7,0,7),"rgba(255,255,255,.3)","rgba(255,255,255,.85)",.9);}
+  /* Eier liegen auf Moos */
   eggsOf(k).forEach((n,i)=>{const e=EGG(i),ok=now()>=n.t;
+    softShadow(g,e.x+4,e.y+22,40,9,.6);
     if(ok){const a=.5+.25*Math.sin(t*3),z=g.createRadialGradient(e.x,e.y,8,e.x,e.y,58);z.addColorStop(0,`rgba(255,214,110,${a})`);z.addColorStop(1,"rgba(255,214,110,0)");g.fillStyle=z;g.fillRect(e.x-58,e.y-58,116,90);}
-    P(g,g=>g.ellipse(e.x,e.y+15,31,10,0,0,7),"#6d9b52");
-    g.save();g.translate(e.x,e.y);if(ok)g.rotate(Math.sin(t*9)*.13);const z=g.createRadialGradient(-6,-9,2,0,2,25);z.addColorStop(0,"#fff");z.addColorStop(.55,ok?"#ffdb96":"#fbe0d4");z.addColorStop(1,ok?"#f0a03c":"#dfa793");P(g,g=>{g.moveTo(0,-23);g.bezierCurveTo(13,-21,18,0,17,6);g.bezierCurveTo(15,24,-15,24,-17,6);g.bezierCurveTo(-18,0,-13,-21,0,-23);},z);
+    const moss=(n,y,h,o)=>P(g,g=>{const u=rng(i*7+n);for(let m=0;m<n;m++){const p=m/(n-1),x=e.x-32+p*64,Y=e.y+y+Math.sin(p*Math.PI)*7,s=(u()-.5)*16;g.moveTo(x,Y);g.quadraticCurveTo(x+s*.4,Y-h*.6,x+s,Y-h*(.6+u()*.6));}},null,o,2.2);
+    P(g,g=>g.ellipse(e.x,e.y+17,33,9,0,0,7),"#2f5a34");moss(24,12,11,"#3d7040");
+    g.save();g.translate(e.x,e.y);if(ok)g.rotate(Math.sin(t*9)*.13);const z=g.createRadialGradient(-6,-9,2,0,2,25);z.addColorStop(0,"#fff");z.addColorStop(.55,ok?"#ffdb96":"#fbe0d4");z.addColorStop(1,ok?"#e8953a":"#cf9280");P(g,g=>{g.moveTo(0,-23);g.bezierCurveTo(13,-21,18,0,17,6);g.bezierCurveTo(15,24,-15,24,-17,6);g.bezierCurveTo(-18,0,-13,-21,0,-23);},z);
     P(g,g=>{for(const[x,y,w]of[[6,-9,2],[-7,3,2.4],[8,6,1.8],[0,-3,1.4],[-3,-14,1.5]]){g.moveTo(x+w,y);g.arc(x,y,w,0,7);}},ok?"rgba(196,100,20,.5)":"rgba(178,100,84,.38)");P(g,g=>g.ellipse(-6,-11,3,5,.5,0,7),"rgba(255,255,255,.8)");g.restore();
-    P(g,g=>{const u=rng(i+9);for(let m=0;m<17;m++){const x=e.x-30+m*3.7,y=e.y+17+Math.sin(m/16*Math.PI)*6;g.moveTo(x,y);g.quadraticCurveTo(x+(u()-.5)*9,y-7,x+(u()-.5)*14,y-9-u()*7);}},null,"#83b663",3);
-    P(g,g=>{g.moveTo(e.x-31,e.y+14);g.quadraticCurveTo(e.x,e.y+33,e.x+31,e.y+14);g.quadraticCurveTo(e.x,e.y+23,e.x-31,e.y+14);},"#5c8a46");
+    moss(30,18,12,"#4f8a4a");moss(22,21,9,"#79ae62");
   });
 }
 function boxFront(g,k,t){
-  const c=boxCorners(),w=room(),rim=x=>V.y+Math.max(0,(V.x+V.w-x)/(V.x+V.w-w.r))*(w.t-V.y);
-  /* Vorderscheibe: abgerundet, mit sanftem Glanz */
-  const front=g=>g.roundRect(c.L,c.T,c.R-c.L,c.B-c.T,[4,4,13,13]);
-  g.save();g.beginPath();front(g);g.clip();
-  let l=g.createLinearGradient(c.L,c.T,c.L+150,c.B);l.addColorStop(0,"rgba(255,255,255,.3)");l.addColorStop(1,"rgba(255,255,255,0)");
-  P(g,g=>{g.moveTo(c.L+16,c.T);g.lineTo(c.L+86,c.T);g.lineTo(c.L+22,c.B);g.lineTo(c.L-48,c.B);},l);P(g,g=>{g.moveTo(c.L+100,c.T);g.lineTo(c.L+116,c.T);g.lineTo(c.L+52,c.B);g.lineTo(c.L+36,c.B);},"rgba(255,255,255,.1)");g.restore();
-  P(g,front,null,"rgba(120,200,212,.55)",6);P(g,front,null,"rgba(255,255,255,.95)",2.4);
-  /* schlanke Haken aus hellem Metall */
-  for(const[x,y,z]of[[c.r+8,c.t,.8],[c.R-12,c.T,1]]){
-    const top=rim(x)-3,hook=g=>{g.moveTo(x,y+10*z);g.lineTo(x,top+7*z);g.quadraticCurveTo(x,top,x+8*z,top);g.lineTo(x+13*z,top);g.quadraticCurveTo(x+20*z,top,x+20*z,top+9*z);};
-    g.lineCap="round";P(g,hook,null,"rgba(20,56,66,.55)",9*z);P(g,hook,null,"#dfeaec",6.4*z);P(g,hook,null,"#fff",2*z);
-  }
-  /* Leiste mit Licht */
-  P(g,g=>{g.moveTo(c.R,c.T-6);g.lineTo(c.r,c.t-4);g.lineTo(c.r,c.t+3);g.lineTo(c.R,c.T+5);},"#c7dadd");
-  l=g.createLinearGradient(0,c.T-9,0,c.T+8);l.addColorStop(0,"#fff");l.addColorStop(1,"#bcd3d7");P(g,g=>g.roundRect(c.L-7,c.T-9,c.R-c.L+14,16,8),l,"rgba(20,56,66,.35)",1.2);
-  P(g,g=>g.roundRect(c.L+26,c.T+6,c.R-c.L-52,4,2),"#fff0b8");
-  P(g,g=>{for(const x of[c.R-12])g.arc(x,c.T-1,4,0,7);},"#e8a91c","#8f6206",1);
-  /* Schildchen */
-  g.font="700 15px Segoe UI,sans-serif";g.textAlign="center";
-  P(g,g=>g.roundRect(c.L+14,c.T-19,92,24,12),"#e2583e","#fff",2);g.fillStyle="#fff";g.fillText("Zuchtbox",c.L+60,c.T-1.500);
+  boxArt(g,"b",!!(held&&held.on&&inRect(mouse.x,mouse.y)));
   const label=(s,x,y,sz=21)=>{g.font=`700 ${sz}px Segoe UI,sans-serif`;g.textAlign="center";g.lineWidth=5;g.lineJoin="round";g.strokeStyle="#0c2024";g.strokeText(s,x,y);g.fillStyle="#fff";g.fillText(s,x,y);};
   eggsOf(k).forEach((n,i)=>{const e=EGG(i),d=n.t-now(),s=Math.max(0,Math.ceil(d/1000)),m=Math.floor(s/60);label(d<=0?"Antippen!":m>=1440?Math.floor(m/1440)+" T "+Math.floor(m%1440/60)+" h":m>59?Math.floor(m/60)+" h "+m%60+" m":m+":"+String(s%60).padStart(2,"0"),e.x,e.y-30);});
   const p=pairOf(k),mx=BOX.x+BOX.w/2,cy=BOX.y+88;
@@ -2933,12 +2970,12 @@ const VIEW={
  },
  breed(){
   const t=S.tanks[S.cur],ps=pairOf(t),eg=S.nests;
-  let h=`<p class="muted">Zieh im Becken zwei Fische in die Zuchtbox oder wähle sie hier aus. Es zählen nur Fische aus „${esc(t.name)}“. Babys bleiben geschützt in der Box, bis sie halb ausgewachsen sind.</p>`;
+  let h=`<p class="muted">Zieh im Becken zwei Fische in die Brutbox oder wähle sie hier aus. Es zählen nur Fische aus „${esc(t.name)}“. Babys bleiben geschützt in der Box, bis sie halb ausgewachsen sind.</p>`;
   h+=`<h3>Bedingungen für die Zucht</h3><ul class="crit">${criteria(t).map(c=>`<li class="${c[0]?"ok":""}"><b>${c[0]?"Erfüllt":"Fehlt"}:</b> ${c[1]}<small>${c[2]}</small></li>`).join("")}</ul>${phOk(t)?"":`<button class="btn alt" data-act="open" data-v="water">pH-Wert einstellen</button>`}`;
   if(eg.length)h+=`<h3>Eier</h3>`+eg.map(n=>`<div class="row" style="justify-content:space-between"><span>Ei von ${n.f.par.map(esc).join(" und ")}</span>${now()>=n.t?`<button class="btn" data-act="hatch" data-v="${n.f.id}">Schlüpfen lassen</button>`:`<span class="muted" data-until="${n.t}">${dur(n.t-now())}</span>`}</div>`).join("");
   if(ps.length===2){const[a,b]=ps,r=recipe(a.sp,b.sp),kn=S.recipes[rkey(a.sp,b.sp)],full=broodOf(t)>=CFG.nests;
-   h+=`<div class="item" style="margin:12px 0"><b>${esc(a.name)} und ${esc(b.name)}</b><span>${kn&&r?`Daraus kann entstehen: <b>${SP[r].n}</b> (Chance ${Math.round(hybridOdds(a.sp,b.sp)*100)} %)`:kn?"Diese Mischung ergibt keine neue Art, aber neue Farben.":a.sp===b.sp?"Gleiche Art: neue Farben und seltene Mutationen möglich.":"Unbekannte Mischung. Probier es aus!"}</span><button class="btn" data-act="breed" ${full||!canBreed(t)?"disabled":""}>${full?"Zuchtbox ist voll":canBreed(t)?"Züchten":"Bedingungen fehlen noch"}</button>${S.goldEgg?"<small>Goldenes Ei aktiv: Mutation garantiert</small>":""}</div>`;}
-  h+=`<h3>In der Zuchtbox (${ps.length} von 2)</h3><div class="grid">`+t.fish.map(f=>{const on=ps.includes(f),w=on?"":whyNot(f);return`<button class="item ${on?"sel":""}" aria-pressed="${on}" data-act="sel" data-v="${f.id}" ${w?"disabled style='opacity:.6'":""}>${thumb(f)}<b>${esc(f.name)}</b><small>${SP[f.sp].n}${f.mut?", "+MUT[f.mut].n:""}</small>${w?`<small>${w}</small>`:rar(rarOf(f))}</button>`;}).join("")+"</div>";
+   h+=`<div class="item" style="margin:12px 0"><b>${esc(a.name)} und ${esc(b.name)}</b><span>${kn&&r?`Daraus kann entstehen: <b>${SP[r].n}</b> (Chance ${Math.round(hybridOdds(a.sp,b.sp)*100)} %)`:kn?"Diese Mischung ergibt keine neue Art, aber neue Farben.":a.sp===b.sp?"Gleiche Art: neue Farben und seltene Mutationen möglich.":"Unbekannte Mischung. Probier es aus!"}</span><button class="btn" data-act="breed" ${full||!canBreed(t)?"disabled":""}>${full?"Brutbox ist voll":canBreed(t)?"Züchten":"Bedingungen fehlen noch"}</button>${S.goldEgg?"<small>Goldenes Ei aktiv: Mutation garantiert</small>":""}</div>`;}
+  h+=`<h3>In der Brutbox (${ps.length} von 2)</h3><div class="grid">`+t.fish.map(f=>{const on=ps.includes(f),w=on?"":whyNot(f);return`<button class="item ${on?"sel":""}" aria-pressed="${on}" data-act="sel" data-v="${f.id}" ${w?"disabled style='opacity:.6'":""}>${thumb(f)}<b>${esc(f.name)}</b><small>${SP[f.sp].n}${f.mut?", "+MUT[f.mut].n:""}</small>${w?`<small>${w}</small>`:rar(rarOf(f))}</button>`;}).join("")+"</div>";
   return["Zucht",h];
  },
  muster(){
@@ -3015,16 +3052,16 @@ const act={
  sel(id){const t=S.tanks[S.cur],f=t.fish.find(f=>f.id===id);if(!f)return;if(t.box&&t.box.includes(id))outOfBox(f,t);else intoBox(f,t);show();},
  breed(){
   const t=S.tanks[S.cur],[a,b]=pairOf(t);if(!a||!b)return;
-  if(broodOf(t)>=CFG.nests)return toast("Die Zuchtbox ist voll. Warte, bis ein Baby groß genug ist.");
+  if(broodOf(t)>=CFG.nests)return toast("Die Brutbox ist voll. Warte, bis ein Baby groß genug ist.");
   const bad=[a,b].find(whyNot);if(bad)return toast(`${bad.name} ${whyNot(bad)}`);
   if(!canBreed(t))return toast("Fehlt noch: "+criteria(t).find(c=>!c[0])[1]);
   const f=makeChild(a,b);if(S.goldEgg>0)S.goldEgg--;
   const rk=rkey(a.sp,b.sp),rc=recipe(a.sp,b.sp);S.fails=S.fails||{};if(rc)S.fails[rk]=f.sp===rc?0:(S.fails[rk]||0)+1;
-  S.nests.push({f,k:t.id,t:now()+(S.done.breed?CFG.hatchHours[SP[f.sp].r]*HOUR:CFG.firstEggMin*MIN)});a.rest=b.rest=now()+CFG.parentRest;S.recipes[rkey(a.sp,b.sp)]=1;t.box=[];gain("breed");hit("breed");snd(520,.2);toast("In der Zuchtbox liegt ein Ei. Die Eltern dürfen wieder raus.");if(panel){$("panel").scrollTop=0;show();}},
+  S.nests.push({f,k:t.id,t:now()+(S.done.breed?CFG.hatchHours[SP[f.sp].r]*HOUR:CFG.firstEggMin*MIN)});a.rest=b.rest=now()+CFG.parentRest;S.recipes[rkey(a.sp,b.sp)]=1;t.box=[];gain("breed");hit("breed");snd(520,.2);toast("In der Brutbox liegt ein Ei. Die Eltern dürfen wieder raus.");if(panel){$("panel").scrollTop=0;show();}},
  hatch(id){
   const i=S.nests.findIndex(n=>n.f.id===id),n=S.nests[i];if(!n||now()<n.t)return;const home=S.tanks.find(t=>eggsOf(t).includes(n)),t=fits(home,n.f.sp)?home:S.tanks.find(t=>fits(t,n.f.sp));if(!t)return toast("Alle Becken sind voll. Verkaufe einen Fisch oder kaufe ein Becken.");
   S.nests.splice(i,1);const f=n.f;f.born=f.ft=f.ct=now();f.food=70;f.baby=1;t.fish.push(f);const neu=discover(f.sp),r=rarOf(f);gain("hatch",null,0,1+r);hit("hatch");if(!SP[f.sp].lv)hit("hybrid");if(f.sp==="nacht"||f.sp==="phoenix")hit(f.sp);snd(700,.4);show();
-  dialog(`<h2>${neu?"Neue Art entdeckt!":"Ein Baby ist geschlüpft!"}</h2>${thumb(f,"big")}<p><b>${SP[f.sp].n}</b>${f.mut?` mit Mutation <b>${MUT[f.mut].n}</b>`:""} ${rar(r)}</p><p class="muted">Bringt ausgewachsen bis zu ${perHour(coinHalf(f))} Münzen je halbe Stunde. Es bleibt in der Zuchtbox von „${esc(t.name)}“, bis es groß genug ist.</p><input type="text" maxlength="16" value="${esc(f.name)}" data-name="${f.id}" aria-label="Name des Fisches"><div class="row"><button class="btn" data-act="close">Willkommen!</button></div>`);},
+  dialog(`<h2>${neu?"Neue Art entdeckt!":"Ein Baby ist geschlüpft!"}</h2>${thumb(f,"big")}<p><b>${SP[f.sp].n}</b>${f.mut?` mit Mutation <b>${MUT[f.mut].n}</b>`:""} ${rar(r)}</p><p class="muted">Bringt ausgewachsen bis zu ${perHour(coinHalf(f))} Münzen je halbe Stunde. Es bleibt in der Brutbox von „${esc(t.name)}“, bis es groß genug ist.</p><input type="text" maxlength="16" value="${esc(f.name)}" data-name="${f.id}" aria-label="Name des Fisches"><div class="row"><button class="btn" data-act="close">Willkommen!</button></div>`);},
  asksell(id){const[f]=findFish(id);if(f)dialog(`<h2>${esc(f.name)} verkaufen?</h2><p>Du bekommst ${num(sellOf(f))} Münzen. Das lässt sich nicht rückgängig machen.</p><div class="row"><button class="btn alt" data-act="close">Behalten</button><button class="btn" data-act="sell" data-v="${id}">Verkaufen</button></div>`);},
  sell(id){const[f,t]=findFish(id);if(!f)return;const p=sellOf(f);S.coins+=p;t.fish.splice(t.fish.indexOf(f),1);run.delete(id);gain("sell");act.close();toast(`Verkauft für ${num(p)} Münzen`);if(panel)show();if(!S.tanks.some(t=>t.fish.length)&&S.coins<50&&!S.nests.length){S.coins=50;toast("Hier sind 50 Münzen für einen neuen Fisch");}},
  move(v){const[id,i]=v.split(":"),[f,t]=findFish(id),z=S.tanks[+i];if(f&&z&&z!==t&&fits(z,f.sp)){outOfBox(f,t);t.fish.splice(t.fish.indexOf(f),1);z.fish.push(f);act.close();toast(`${f.name} ist umgezogen`);}},
@@ -3298,8 +3335,8 @@ function draw(t,dt,msNow){
   list.sort((a,b)=>b[0]-a[0]);for(const x of list)x[1]();
   /* Algen kleben an der Frontscheibe */
   gl.depthMask(false);for(const a of T.algae){const s=a.r*.03;put(ms.quad,tx.alga,basis([-(a.x-800)/800*RX*.95,HY-(a.y-60)/840*HY,RZ-.05],[-1,0,0],[0,1,0],[0,0,-1],s),{c:[1,1,1,.5+.5*a.hp],ca:0});}
-  /* Zuchtbox */
-  if(!visit){const c=[(BX.x0+BX.x1)/2,(BX.y0+BX.y1)/2,(BX.z0+BX.z1)/2],w2=BX.x1-BX.x0,h2=BX.y1-BX.y0,d2=BX.z1-BX.z0,B=(p,a,b,g,o)=>put(ms.cube,tx.white,basis(p,[1,0,0],[0,1,0],[0,0,1],a,b,g),o);B(c,w2,h2,d2,{c:[.8,1,1,.1],ca:0,cut:0});gl.depthMask(true);const k={c:[.93,.98,1,1],ca:.2};for(const y of[BX.y0,BX.y1])for(const s of[0,1]){B([c[0],y,s?BX.z0:BX.z1],w2,.05,.05,k);B([s?BX.x0:BX.x1,y,c[2]],.05,.05,d2,k);}for(const x of[BX.x0,BX.x1])for(const z of[BX.z0,BX.z1])B([x,c[1],z],.05,h2,.05,k);}
+  /* Brutbox */
+  if(!visit){const c=[(BX.x0+BX.x1)/2,(BX.y0+BX.y1)/2,(BX.z0+BX.z1)/2],w2=BX.x1-BX.x0,h2=BX.y1-BX.y0,d2=BX.z1-BX.z0,B=(p,a,b,g,o)=>put(ms.cube,tx.white,basis(p,[1,0,0],[0,1,0],[0,0,1],a,b,g),o);B(c,w2,h2,d2,{c:[.8,1,1,.1],ca:0,cut:0});gl.depthMask(true);const k={c:[.86,.95,.96,1],ca:.2},W={c:[.93,.96,.97,1],ca:.1},M={c:[.68,.74,.77,1],ca:.1};for(const s of[0,1]){B([c[0],BX.y1,s?BX.z0:BX.z1],w2+.16,.2,.12,W);B([s?BX.x0:BX.x1,BX.y1,c[2]],.12,.2,d2+.16,W);}for(const z of[BX.z0+.45,BX.z1-.45]){const h=Math.max(.3,HY+.1-BX.y1);B([BX.x1+.09,BX.y1+h/2-.3,z],.05,h+.6,.34,M);}B([c[0],BX.y0+.1,c[2]],w2-.1,.16,d2-.1,{c:[.78,.66,.46,1],ca:.5});for(const y of[BX.y0])for(const s of[0,1]){B([c[0],y,s?BX.z0:BX.z1],w2,.05,.05,k);B([s?BX.x0:BX.x1,y,c[2]],.05,.05,d2,k);}for(const x of[BX.x0,BX.x1])for(const z of[BX.z0,BX.z1])B([x,c[1],z],.05,h2,.05,k);}
   /* Leuchten und Lichtstrahlen */
   gl.depthMask(false);gl.blendFunc(gl.ONE,gl.ONE);const gw=(p,r,c,a)=>put(ms.quad,tx.glow,basis(p,right,upv,F.map(v=>-v),r),{mode:3,c:[c[0]*a,c[1]*a,c[2]*a,1],cut:0});
   const hs=(c,l)=>{const a=c[1]/100*Math.min(l,1-l),f=x=>{const k=(x+c[0]/30)%12;return l-a*Math.max(-1,Math.min(k-3,9-k,1));};return[f(0),f(8),f(4)];};
@@ -3352,7 +3389,7 @@ let TR={tab:"buy",who:null,mine:[],his:[],plus:0,want:0,wish:"",code:"",offer:nu
 /* Freigeschaltet: schon entdeckt oder im Shop für das eigene Level erhältlich */
 const unlocked=k=>!!S.dex[k]||(!!SP[k].lv&&SP[k].lv<=level());
 const needTxt=k=>SP[k].fest?`Nur beim ${SP[k].fest}`:SP[k].lv?`Ab Level ${SP[k].lv}`:"Erst selbst züchten";
-const canGo=(f,t)=>!isAdult(f)?"noch zu jung":phaseOf(f)?"krank":inBox(f,t)?"in der Zuchtbox":"";
+const canGo=(f,t)=>!isAdult(f)?"noch zu jung":phaseOf(f)?"krank":inBox(f,t)?"in der Brutbox":"";
 const mineAll=()=>S.tanks.flatMap(t=>t.fish.map(f=>({f,t,no:canGo(f,t)})));
 const roomFor=l=>{const n=S.tanks.map(t=>[count(t,false),count(t,true)]);return l.every(f=>{const b=isBot(f)?1:0,c=n.find(q=>q[b]<(b?CFG.botPerTank:CFG.fishPerTank));if(c)c[b]++;return!!c;});};
 function takeFish(f){for(const t of S.tanks){const i=t.fish.indexOf(f);if(i>=0){outOfBox(f,t);t.fish.splice(i,1);run.delete(f.id);growAlgae(t);return true;}}return false;}
