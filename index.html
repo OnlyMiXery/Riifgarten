@@ -288,6 +288,10 @@ input[type=text]{background:var(--card);border:1px solid var(--line);border-radi
 .lnk{background:none;border:0;color:#a8dcff;text-decoration:underline;font:inherit;font-size:13px;padding:6px}
 .rec{font:700 20px/1.5 ui-monospace,Consolas,monospace;text-align:center;background:#ffffff1f;border-radius:14px;padding:12px;user-select:all;word-break:break-all}
 #netz{position:fixed;left:50%;top:78px;transform:translateX(-50%);z-index:25;background:#7a2413;color:#fff;padding:7px 16px;border-radius:14px;font-size:14px}#netz[hidden]{display:none}
+.nbadd input{flex:1;min-width:130px;padding:10px 13px;color:#fff;background:#ffffff1a;border:1px solid #ffffff40;border-radius:12px}
+#friends .av u{position:absolute;left:0;top:0;width:12px;height:12px;border-radius:50%;background:#46e08a;border:2px solid #0b3540}
+#fisheye{display:none;position:fixed;inset:0;z-index:3;pointer-events:none;background:radial-gradient(ellipse 74% 78% at 50% 50%,transparent 62%,rgba(2,18,26,.5) 84%,rgba(2,14,20,.93) 100%)}
+.tauch.ride #fisheye{display:block}
 .nbs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
 .nbs button{padding:0;border:1px solid #ffffff2b;border-radius:16px;overflow:hidden;background:#ffffff14;color:#fff;text-align:center;transition:transform .15s,border-color .15s}
 .nbs button:hover{transform:translateY(-2px);border-color:#fff}
@@ -375,8 +379,8 @@ const CFG={
   coinCapHours:16,            /* danach sammelt ein Fisch nichts mehr an */
   ageBonusDays:50,            /* nach so vielen Tagen bringt ein Tier 50 % mehr */
   /* je Seltenheit: Gewöhnlich, Ungewöhnlich, Selten, Episch, Legendär */
-  hatchHours:[12,24,48,72,120], growTicks:[2,3,5,7,10],
-  firstEggMin:10, parentRest:24*HOUR, /* Erholung nach jeder Zucht, auch nach Fehlversuchen; wird nicht als Zeit angezeigt */
+  hatchHours:[24,48,96,144,240], growTicks:[4,6,9,12,18],
+  firstEggMin:12*60, parentRest:48*HOUR, /* Erholung nach jeder Zucht, auch nach Fehlversuchen; wird nicht als Zeit angezeigt */
   breedFood:70, breedClean:80, phMin:6.8, phMax:7.6, /* Bedingungen für die Zucht */
   phBase:.1, phPerAlga:.06,   /* pH sinkt am Tag: Grundwert + Anteil je Alge */
   phWaste:.02,                /* und pro nicht gefressener Flocke */
@@ -432,8 +436,8 @@ const SP={
  turm:{n:"Turmschnecke",r:0,v:45,lv:20,size:46,h:15,tail:"round",dors:"low",pat:"none",bot:{v:5,ld:-.4},d:"Klein und fleißig: frisst ein paar Algen.",a:[30,34,48],b:[40,26,66],c:[36,46,72]},
  garnele:{n:"Feuergarnele",r:0,v:90,lv:36,size:56,h:20,tail:"round",dors:"low",pat:"none",bot:{v:34,ld:-.4},d:"Flinke Putzerin, zupft Algen vom Boden.",a:[4,84,52],b:[12,40,93],c:[2,80,46]},
  panzerwels:{n:"Panzerwels",r:0,v:150,lv:44,size:72,h:20,tail:"fork",dors:"sail",pat:"spots",ex:"bart",bot:{v:46,ld:.4,waste:1},d:"Räumt Futterreste weg, bevor sie das Wasser belasten.",a:[36,30,62],b:[24,30,28],c:[38,32,66]},
- krabbe:{n:"Rote Krabbe",r:0,v:240,lv:52,size:70,h:25,tail:"round",dors:"low",pat:"none",bot:{v:38,ld:.3,side:1},d:"Läuft seitwärts und winkt mit den Scheren.",a:[10,80,51],b:[34,80,74],c:[10,70,42]},
- krebs:{n:"Blauer Flusskrebs",r:1,v:380,lv:60,size:92,h:20,tail:"round",dors:"low",pat:"none",bot:{v:24,ld:.4},d:"Gemütlicher Sammler am Grund.",a:[212,72,50],b:[24,80,64],c:[206,70,58]},
+ krabbe:{n:"Krabbe",r:0,v:240,lv:52,size:70,h:25,tail:"round",dors:"low",pat:"none",bot:{v:38,ld:.3,side:1},d:"Läuft seitwärts und winkt mit den Scheren.",a:[10,80,51],b:[34,80,74],c:[10,70,42]},
+ krebs:{n:"Flusskrebs",r:1,v:380,lv:60,size:92,h:20,tail:"round",dors:"low",pat:"none",bot:{v:24,ld:.4},d:"Gemütlicher Sammler am Grund.",a:[212,72,50],b:[24,80,64],c:[206,70,58]},
  einsiedler:{n:"Einsiedlerkrebs",r:1,v:550,lv:68,size:78,h:27,tail:"round",dors:"low",pat:"none",bot:{v:18,ld:.2},d:"Trägt sein Haus immer mit sich herum.",a:[16,72,52],b:[34,46,76],c:[22,48,48]},
  saugwels:{n:"Saugwels",r:1,v:800,lv:76,size:108,h:20,tail:"fan",dors:"sail",pat:"net",ex:"bart",bot:{v:30,ld:-1.2},d:"Der beste Algenfresser im Becken.",a:[34,34,34],b:[40,36,58],c:[32,34,38]},
  languste:{n:"Languste",r:2,v:1500,lv:84,size:112,h:20,tail:"round",dors:"low",pat:"none",bot:{v:22,ld:.5},d:"Lange Fühler und ein stacheliger Panzer.",a:[14,68,42],b:[36,82,66],c:[10,62,50]},
@@ -624,7 +628,7 @@ function newGame(){
   t.fish=[adultFish("guppy",{food:35}),adultFish("guppy",{food:40}),adultFish("neon",{food:30})];
   t.deco=[mkDeco("gras",260,800,1.1),mkDeco("stein",1240,790,1.1),mkDeco("koralle",1390,850,1)];
   for(let i=0;i<4;i++)t.algae.push(mkAlgae());
-  return{v:1,xpV:2,bal:2,care:0,careDay:"",goldEgg:0,fails:{},off:0,food:{fein:60},med:{kalk:5,torf:2},fsel:"fein",coins:CFG.startCoins,xp:0,tanks:[t],cur:0,nests:[],store:{},dex:{guppy:1,neon:1},recipes:{},bgs:{lagune:1},sands:{gelb:1},goal:0,done:{},mute:false,seen:now(),
+  return{v:1,xpV:3,zeit:2,bal:2,care:0,careDay:"",goldEgg:0,fails:{},off:0,food:{fein:60},med:{kalk:5,torf:2},fsel:"fein",coins:CFG.startCoins,xp:0,tanks:[t],cur:0,nests:[],store:{},dex:{guppy:1,neon:1},recipes:{},bgs:{lagune:1},sands:{gelb:1,weiss:1,erde:1},goal:0,done:{},mute:false,seen:now(),
   nb:[
    mkNeighbour("Mara","sammelt alles, was glitzert","Maras Lagune","lagune","rosa",[["gold"],["clown"],["clown"],["guppy","gold"]],[["faecher",300,790],["koralle",1200,800,1.2],["muschel",760,860]]),
    mkNeighbour("Jonte","mag es wild und grün","Der Urwald","fluss","gelb",[["skalar"],["skalar"],["neon"],["neon"],["neon"]],[["gras",200,780,1.4],["gras",420,820],["gras",1330,790,1.5],["bogen",900,790]]),
@@ -683,8 +687,8 @@ function coinsOf(f,t){
 }
 const sellOf=f=>Math.min(CFG.sellMax,Math.round(valueOf(f)*CFG.sellShare*(isAdult(f)?1:.4)*(1-phaseOf(f)*.2)));
 const level=()=>{let l=1;while(S.xp>=xpFor(l+1))l++;return l;};
-/* Level 2 braucht 60 Punkte, jedes weitere 45 mehr als das davor, ab Level 16 immer 700 */
-const xpFor=l=>{const n=Math.min(l-1,15);return n*60+45*n*(n-1)/2+Math.max(0,l-16)*700;};
+/* Level 2 braucht 250 Punkte, jedes weitere 50 mehr als das davor, ab Level 10 immer 700. Am Tag sind etwa 80 bis 130 drin */
+const xpFor=l=>{const n=Math.min(l-1,9);return n*250+50*n*(n-1)/2+Math.max(0,l-10)*700;};
 const levelPay=l=>25+l*10;
 /* REGEL: mehr Fische -> mehr Algen -> schlechterer pH-Wert */
 const isBot=f=>!!SP[f.sp].bot;
@@ -780,7 +784,7 @@ function discover(sp){const neu=!S.dex[sp];S.dex[sp]=1;if(neu)gain("neu",null,0,
 /* =====================================================================
    3. ZEICHNEN
    ===================================================================== */
-let FX=0;
+let FX=0,PHASE=null,AMP=1;
 const hsl=(c,dl=0,al=1)=>`hsla(${c[0]},${c[1]}%,${clamp(c[2]+dl,0,100)}%,${al})`;
 const P=(g,fn,fill,stroke,lw)=>{if(FX===2)return;PX_(g,fn,fill,stroke,lw);},PX=(g,fn,fill,stroke,lw)=>{if(FX!==1)PX_(g,fn,fill,stroke,lw);},PX_=(g,fn,fill,stroke,lw)=>{g.beginPath();fn(g);if(fill){g.fillStyle=fill;g.fill();}if(stroke){const a=g.globalAlpha;if(FX===1&&fill)g.globalAlpha=a*.3;g.strokeStyle=stroke;g.lineWidth=lw||1;g.stroke();g.globalAlpha=a;}};
 const rng=s=>{s=(s+1)*7919;const f=()=>{s=(s*48271+11)%2147483647;return s/2147483647;};f();f();f();return f;};
@@ -788,7 +792,7 @@ function coloursOf(f,t){
   if(f.mut==="gold")return{a:[44,95,55],b:[52,100,78],c:[36,95,52]};
   if(f.mut==="albino")return{a:[20,35,94],b:[350,55,86],c:[350,60,88]};
   if(f.mut==="regen"){const h=(t*40)%360;return{a:[h,80,58],b:[(h+120)%360,90,70],c:[(h+220)%360,85,60]};}
-  return f;
+  const m=musterOf(f);return m?tinted(f,m):f;
 }
 function greyed(f,k){const q=clamp((f.ill||0)/4,0,1);if(!q)return k;const m=c=>[c[0],c[1]*(1-q*.95),c[2]+(56-c[2])*q*.55];return{a:m(k.a),b:m(k.b),c:m(k.c)};}
 function hazed(k){if(!HAZE)return k;const m=c=>[c[0],c[1]*(1-HAZE*.3),c[2]+(50-c[2])*HAZE*.28];return{a:m(k.a),b:m(k.b),c:m(k.c)};}
@@ -796,7 +800,21 @@ function hazed(k){if(!HAZE)return k;const m=c=>[c[0],c[1]*(1-HAZE*.3),c[2]+(50-c
    Die Nummer kommt aus der Kennung des Tieres. Sie hat keinen Einfluss auf Münzen, Zucht oder Verkauf. */
 const seedOf=f=>{if(!f.id)return 0;let h=2166136261;for(const c of f.id)h=Math.imul(h^c.charCodeAt(0),16777619);return(h>>>0)+1;};
 const rnd32=a=>()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
-const MU=[["Sprenkel",12],["Flecken",12],["Marmor",11],["Streifen",11],["Längsbänder",9],["Sattel",9],["Ringe",7],["Zickzack",6],["Zweifarbig",6],["Sonnenfleck",5],["Sternchen",4],["Herzen",2]];
+const MU=[["Sprenkel",7],["Flecken",7],["Marmor",7],["Streifen",7],["Längsbänder",6],["Sattel",6],["Ringe",5],["Zickzack",5],["Zweifarbig",6],["Sonnenfleck",4],["Sternchen",3],["Herzen",1.5],
+ ["Leopard",5],["Tiger",5],["Karo",4],["Wolken",5],["Farbverlauf",6],["Dreifarbig",5],["Perlenreihen",4],["Halbmonde",3],["Wellen",5],["Blüten",2],["Spirale",2],["Maske",5],["Regentropfen",4],["Kreuzchen",2.5],["Pfeile",3],["Mosaik",3]];
+/* Schwanzlängen, damit nichts aus dem Bild ragt */
+const TAILX={fork:40,fan:60,sword:88,phoenix:104,round:36,lyra:70,veil:84,mond:46,feder:90,kristall:72,blatt:76},TAILN={fork:"Gabelschwanz",fan:"Fächerschwanz",sword:"Schwertschwanz",phoenix:"Phönixschwanz",round:"Rundschwanz",lyra:"Leierschwanz",veil:"Schleierschwanz",mond:"Mondschwanz",feder:"Federschwanz",kristall:"Zackenschwanz",blatt:"Blattschwanz"};
+const FC2=new Map();
+/* Form des einzelnen Tieres: Höhe, Schwanz, Rückenflosse und Körper weichen von der Art ab */
+function formOf(f){
+  const s=SP[f.sp],m=musterOf(f);if(!m||s.bot&&BOT[f.sp])return s;const key=f.sp+m.n;let o=FC2.get(key);if(o)return o;const r=rnd32(m.s^0x51f15e),hb=r()<.3?1:.8+r()*.42;
+  o={...s,h:clamp(s.h*hb,13,48),hb};if(r()<.34)o.tail=["fork","fan","round","lyra","veil","mond","feder","kristall","blatt"][Math.floor(r()*9)];if(r()<.3)o.dors=["low","long","sail","wing","kamm","zack","doppel"][Math.floor(r()*7)];if(r()<.3)o.body=["","drop","hump","eck"][Math.floor(r()*4)];
+  o.tl=Math.min(.82+r()*.42,88/TAILX[o.tail]);o.form=`${hb<.92?"schlank":hb>1.1?"rundlich":"normal"}, ${TAILN[o.tail]}`;FC2.set(key,o);if(FC2.size>700)FC2.delete(FC2.keys().next().value);return o;
+}
+/* Eigene Farbwelt: ein Teil bleibt nah an der Art, viele Tiere bekommen ganz andere Farben */
+function tinted(f,m){
+  const p=m.pal,t=(c,d,sa,li)=>[(c[0]+d+720)%360,clamp(Math.max(c[1],sa),0,100),clamp(li===null?c[2]:c[2]*.45+li*.55,8,94)];if(!p.k)return f;return{a:t(f.a,p.d,p.sa,p.la),b:t(f.b,p.d+p.d2,p.sa,p.lb),c:t(f.c,p.d+p.d3,p.sa,p.lc)};
+}
 const HUE=[[12,"Rot"],[38,"Orange"],[64,"Gelb"],[95,"Lindgrün"],[160,"Grün"],[195,"Türkis"],[250,"Blau"],[290,"Violett"],[335,"Pink"],[361,"Rot"]];
 const hueName=c=>c[1]<14?c[2]>70?"Weiß":c[2]<30?"Schwarz":"Silber":HUE.find(q=>c[0]<q[0])[1];
 const MC=new Map();
@@ -804,7 +822,7 @@ function musterOf(f){
   const n=seedOf(f);if(!n)return null;let m=MC.get(n);if(m)return m;
   const r=rnd32(n),col=()=>{const q=r();return q<.1?[0,0,96]:q<.18?[230,10,10]:[Math.floor(r()*360),65+r()*35,q<.55?55+r()*14:q<.8?32+r()*12:72+r()*12];};
   let w=r()*MU.reduce((a,q)=>a+q[1],0),t=0;while((w-=MU[t][1])>0&&t<MU.length-1)t++;
-  const c1=col(),c2=col(),two=r()<.45;m={n,t,c1,c2:two?c2:c1,fin:r()<.35,dens:.6+r()*.8,s:Math.floor(r()*1e6)};
+  const c1=col(),c2=col(),two=r()<.45;m={n,t,c1,c2:two?c2:c1,fin:r()<.35,dens:.7+r()*.6,s:Math.floor(r()*1e6)};const z=rnd32(n^0x2f6e2b1),wild=z();m.pal=wild<.2?{k:0}:{k:1,d:wild<.5?(z()-.5)*80:z()*360,d2:[0,150,180,210,60,300][Math.floor(z()*6)],d3:[0,0,30,180,120,-40][Math.floor(z()*6)],sa:z()<.12?18:62+z()*30,la:z()<.6?null:[30,52,62,78][Math.floor(z()*4)],lb:z()<.6?null:[28,55,72,90][Math.floor(z()*4)],lc:z()<.6?null:[42,58,74][Math.floor(z()*3)]};
   const a=hueName(c1),b=hueName(m.c2);m.name=`${MU[t][0]} in ${a}${b!==a?" und "+b:""}`;MC.set(n,m);if(MC.size>600)MC.delete(MC.keys().next().value);return m;
 }
 function drawMuster(g,m,f,h,al){
@@ -824,6 +842,22 @@ function drawMuster(g,m,f,h,al){
    case 9:{const x=-24+r()*34,y=(r()-.5)*h*.5,z=h*(.34+r()*.3);P(g,g=>g.arc(x,y,z,0,7),A);P(g,g=>g.arc(x,y,z*.62,0,7),B);P(g,g=>g.arc(x,y,z+3.4,0,7),null,B,1.8);break;}
    case 10:for(let i=0;i<13*d;i++)star(X(),Y()*.85,2.4+r()*4,C());break;
    case 11:for(let i=0;i<9*d;i++)heart(X(),Y()*.8,2.8+r()*3.8,C());break;
+   case 12:for(let i=0;i<13*d;i++){const x=X(),y=Y()*.95,z=3.4+r()*3.4;P(g,g=>g.arc(x,y,z,0,7),A);P(g,g=>g.arc(x+z*.1,y,z*.5,0,7),m.c1===m.c2?hsl(q.a,q.a[2]>50?-30:30):B);}break;
+   case 13:for(let x=-38;x<40;x+=9+r()*5){const c=C(),u=r()<.5?-1:1,z=3+r()*2.4,l=h*(.5+r()*.7);P(g,g=>{g.moveTo(x-z,u*h*1.4);g.quadraticCurveTo(x+4,u*h*.6,x+2,u*(h-l));g.quadraticCurveTo(x+6+z,u*h*.6,x+z+2,u*h*1.4);},c);}break;
+   case 14:{const z=8+r()*5;for(let j=-5;j<6;j++)for(let i=-6;i<7;i++)if((i+j)&1)P(g,g=>g.rect(i*z,j*z,z,z),(j&2)?B:A);break;}
+   case 15:for(let i=0;i<5+3*d;i++){const x=X(),y=Y()*.8,z=5+r()*5,c=C();P(g,g=>{for(const[a,b,e]of[[-1,0,.75],[0,-.4,1],[1,0,.8],[0,.3,.8]]){g.moveTo(x+a*z+e*z,y+b*z);g.arc(x+a*z,y+b*z,e*z*.8,0,7);}},c);}break;
+   case 16:{const v=r()<.5,l=v?g.createLinearGradient(0,-h,0,h):g.createLinearGradient(-40,0,46,0),u=r()<.5;l.addColorStop(0,hsl(u?q.a:q.b,0,1));l.addColorStop(.5,hsl(u?q.a:q.b,0,.25));l.addColorStop(.55,hsl(u?q.b:q.a,0,.25));l.addColorStop(1,hsl(u?q.b:q.a,0,1));P(g,g=>g.rect(-46,-h*1.4,100,h*2.8),l);break;}
+   case 17:{const a=-18+r()*10,b=a+16+r()*14;P(g,g=>g.rect(-50,-h*1.4,50+a,h*2.8),A);P(g,g=>g.rect(b,-h*1.4,70,h*2.8),B);break;}
+   case 18:for(let j=-2;j<3;j++)for(let i=0;i<12;i++)P(g,g=>g.arc(-40+i*7.6+(j&1)*3.8,j*h*.36,1.7+.9*Math.sin(i*.9+j),0,7),j&1?A:B);break;
+   case 19:for(let i=0;i<9*d;i++){const x=X(),y=Y()*.85,z=4+r()*4,a=r()*6.3;P(g,g=>{g.arc(x,y,z,a,a+3.6);g.arc(x+Math.cos(a+1.8)*-z*.45,y+Math.sin(a+1.8)*-z*.45,z*.82,a+3.4,a+.2,true);},C());}break;
+   case 20:{let y=-h*.95;while(y<h){const v=2+r()*3,o=2+r()*3.5,c=C(),u=r()*6;P(g,g=>{for(let x=-46;x<52;x+=4){const Y=y+Math.sin(x*.16+u)*o;x===-46?g.moveTo(x,Y):g.lineTo(x,Y);}},null,c,v);y+=v+4+r()*4;}break;}
+   case 21:for(let i=0;i<7*d;i++){const x=X(),y=Y()*.8,z=3+r()*2.6,u=r();P(g,g=>{for(let k=0;k<5;k++){const a=u+k*1.257,e=x+Math.cos(a)*z,f=y+Math.sin(a)*z;g.moveTo(e+z*.7,f);g.arc(e,f,z*.7,0,7);}},A);P(g,g=>g.arc(x,y,z*.55,0,7),m.c1===m.c2?"#ffe27a":B);}break;
+   case 22:{const x=-14+r()*20,u=r()<.5?1:-1;P(g,g=>{for(let a=0;a<15;a+=.2){const z=1.2+a*h*.075,X=x+Math.cos(a*u)*z*1.25,Y=Math.sin(a*u)*z;a?g.lineTo(X,Y):g.moveTo(X,Y);}},null,A,3+r()*1.6);break;}
+   case 23:P(g,g=>{g.moveTo(18+r()*8,-h*1.4);g.quadraticCurveTo(12+r()*10,0,20,h*1.4);g.lineTo(60,h*1.4);g.lineTo(60,-h*1.4);},A);if(r()<.6)P(g,g=>g.ellipse(-36,0,13+r()*7,h*1.1,0,0,7),B);break;
+   case 24:for(let i=0;i<12*d;i++){const x=X(),y=Y()*.85,z=2+r()*2.4;P(g,g=>{g.moveTo(x,y-z*2.4);g.quadraticCurveTo(x+z*1.7,y,x,y+z);g.quadraticCurveTo(x-z*1.7,y,x,y-z*2.4);},C());}break;
+   case 25:for(let i=0;i<12*d;i++){const x=X(),y=Y()*.85,z=2.4+r()*2.6;P(g,g=>{g.moveTo(x-z,y);g.lineTo(x+z,y);g.moveTo(x,y-z);g.lineTo(x,y+z);},null,C(),1.8+r()*1.2);}break;
+   case 26:for(let x=-40;x<44;x+=9+r()*5){const c=C(),z=5+r()*4;P(g,g=>{g.moveTo(x-z,-h*1.05);g.lineTo(x+z*.6,0);g.lineTo(x-z,h*1.05);},null,c,2.6+r()*2);}break;
+   case 27:for(let i=0;i<30*d;i++){const x=X(),y=Y(),z=4+r()*4,a=r()*6;P(g,g=>{for(let k=0;k<4;k++){const b=a+k*1.57+r()*.5;g.lineTo(x+Math.cos(b)*z,y+Math.sin(b)*z);}g.closePath();},hsl(r()<.5?q.a:q.b,(r()-.5)*28,.9));}break;
   }
   g.restore();
 }
@@ -858,12 +892,12 @@ function extrasFront(g,s,k,h,t,ph){
 }
 function drawFish(g,f,t,mv=1,dead=false){
   /* Fisch schaut nach rechts, Körper reicht von -40 bis 50 */
-  const s=SP[f.sp],h=s.h,ph=phaseOf(f),mu=FX===2?null:musterOf(f),k0=hazed(greyed(f,coloursOf(f,t))),k=mu&&mu.fin&&!f.mut?{...k0,c:greyed(f,{a:mu.c1,b:mu.c1,c:mu.c1}).c}:k0,ma=f.mut==='albino'?.3:f.mut?.5:.8,w=FX===1?0:Math.sin(t*7*(mv||0)+(f.born%7)),fin=hsl(k.c,0,FX===1?.84:.88),fd=hsl(k.c,-16,.7);
+  const s=formOf(f),h=s.h,ph=phaseOf(f),mu=FX===2?null:musterOf(f),k0=hazed(greyed(f,coloursOf(f,t))),k=mu&&mu.fin&&!f.mut?{...k0,c:greyed(f,{a:mu.c1,b:mu.c1,c:mu.c1}).c}:k0,ma=f.mut==='albino'?.3:f.mut?.5:.8,w=FX===1?0:Math.sin(PHASE===null?t*7*(mv||0)+(f.born%7):PHASE),fin=hsl(k.c,0,FX===1?.84:.88),fd=hsl(k.c,-16,.7);
   if(ph<2&&(f.mut==="leucht"||f.sp==="nacht"||f.sp==="lichtsegel"||s.glow)&&FX!==1){const r=g.createRadialGradient(0,0,10,0,0,100);r.addColorStop(0,hsl(k.b,5,.5));r.addColorStop(1,hsl(k.b,5,0));g.fillStyle=r;g.fillRect(-100,-100,200,200);}
   if(BOT[f.sp]){BOT[f.sp](g,k,h,FX===1?(f.fr||0)/6*Math.PI*2:t*6);if(mu&&FX===1){g.save();g.globalCompositeOperation='source-atop';drawMuster(g,mu,f,h*1.25,ma*.55);g.restore();}if(dead)P(g,g=>{const x=f.sp==="axolotl"?51:f.sp==="rochen"?36:40;g.moveTo(x-4,-14);g.lineTo(x+4,-6);g.moveTo(x+4,-14);g.lineTo(x-4,-6);},null,"#fff",2.4);return;}
   g.lineJoin="round";g.lineCap="round";
   // Schwanz
-  g.save();g.translate(-36,0);g.scale(.85+.15*w,1);const y=w*7;
+  g.save();g.translate(-36,0);g.scale((.85+.15*w)*(s.tl||1),s.tl||1);const y=w*7;
   const T={
    fork:g=>{g.moveTo(4,-5);g.quadraticCurveTo(-16,-8,-40,-32+y);g.quadraticCurveTo(-24,-4,-22,0);g.quadraticCurveTo(-24,4,-40,32+y);g.quadraticCurveTo(-16,8,4,5);},
    fan:g=>{g.moveTo(4,-5);g.bezierCurveTo(-14,-18,-30,-40,-48,-32+y);g.quadraticCurveTo(-60,y,-48,32+y);g.bezierCurveTo(-30,40,-14,18,4,5);},
@@ -878,8 +912,6 @@ function drawFish(g,f,t,mv=1,dead=false){
    blatt:g=>{g.moveTo(4,-5);g.bezierCurveTo(-14,-14,-26,-46,-62,-42+y);g.quadraticCurveTo(-60,-16,-34,-4);g.quadraticCurveTo(-62,-8,-76,4+y);g.quadraticCurveTo(-60,14,-34,6);g.quadraticCurveTo(-58,20,-58,44+y);g.bezierCurveTo(-26,46,-14,14,4,5);}
   }[s.tail];
   P(g,T,fin,fd,1.5);
-  g.strokeStyle=fd;g.lineWidth=1;const tl=s.tail==="veil"||s.tail==="phoenix"?-62:s.tail==="lyra"?-34:s.tail==="fan"?-42:-26;
-  for(let i=-2;i<=2;i++){if(!i&&s.tail!=="fan"&&s.tail!=="veil")continue;P(g,g=>{g.moveTo(0,i);g.quadraticCurveTo(tl/2,i*6,tl,i*9+y);},null,fd,1);}
   g.restore();
   // Rücken- und Bauchflossen
   const sw=w*3,D={
@@ -933,15 +965,19 @@ function drawFish(g,f,t,mv=1,dead=false){
    case"tropfen":{const r=rng(29);for(let i=0;i<15;i++){const x=r()*76-42,y=r()*h*1.7-h*.85,z=2.6+r()*3.4;P(g,g=>{g.moveTo(x+z*2.2,y);g.quadraticCurveTo(x+z*.4,y-z,x-z*.4,y-z*.8);g.arc(x-z*.4,y,z*.8,-1.57,1.57,true);g.quadraticCurveTo(x+z*.4,y+z,x+z*2.2,y);},m);}break;}
   }
   if(mu)drawMuster(g,mu,f,h,ma);
+  {const q=g.createLinearGradient(0,-h,0,h);q.addColorStop(0,"rgba(12,26,40,.42)");q.addColorStop(.34,"rgba(12,26,40,.1)");q.addColorStop(.55,"rgba(255,248,230,0)");q.addColorStop(1,"rgba(255,248,230,.5)");P(g,g=>g.rect(-50,-h*1.4,110,h*2.8),q);
+   const kb=g.createLinearGradient(10,0,20,0);kb.addColorStop(0,"rgba(10,20,32,0)");kb.addColorStop(1,"rgba(10,20,32,.3)");
+   P(g,g=>{g.moveTo(21,-h*.62);g.quadraticCurveTo(9,h*.02,20,h*.66);g.lineTo(11,h*.62);g.quadraticCurveTo(1,0,12,-h*.6);},kb);P(g,g=>{g.moveTo(21,-h*.62);g.quadraticCurveTo(9,h*.02,20,h*.66);},null,"rgba(10,20,32,.38)",1.1);
+   P(g,g=>{g.moveTo(12,-h*.2);g.quadraticCurveTo(-12,-h*.24,-40,0);},null,"rgba(10,20,32,.16)",1);}
   const hi=g.createLinearGradient(0,-h,0,h*.3);hi.addColorStop(0,"rgba(255,255,255,.05)");hi.addColorStop(.4,"rgba(255,255,255,.3)");hi.addColorStop(.75,"rgba(255,255,255,0)");
   if(FX!==1)P(g,g=>g.ellipse(6,-h*.4,34,h*.26,.02,0,7),hi);
-  if(!s.body)P(g,g=>g.arc(4,0,h*.62+8,-.75,.75),null,hsl(k.a,-24,.5),1.6);
+  
   g.restore();
-  P(g,body,null,hsl(k.a,-26,.6),1.4);
+  P(g,body,null,hsl(k.a,-18,.28),1.2);
   extrasFront(g,s,k,h,t,ph);
   // Brustflosse, Auge, Maul
   g.save();g.translate(8,h*.22);g.rotate(.35+w*.3);P(g,g=>{g.moveTo(0,-3);g.quadraticCurveTo(-14,-9,-21,1);g.quadraticCurveTo(-12,9,0,4);},hsl(k.c,8,.92),fd,1.2);g.restore();
-  const er=clamp(h*.24,5,7.6),ey=-h*.2;
+  const er=clamp(h*.19,3.8,5.8),ey=-h*.18;
   P(g,g=>g.arc(31,ey,er,0,7),"#fff",hsl(k.a,-30,.6),1);P(g,g=>g.arc(32.4,ey,er*.62,0,7),f.mut==="albino"?"#c2213c":"#10181c");P(g,g=>g.arc(33.6,ey-er*.3,er*.24,0,7),"#fff");
   if(dead){P(g,g=>g.arc(31,ey,er,0,7),"#fff");P(g,g=>{const q=er*.55;g.moveTo(31-q,ey-q);g.lineTo(31+q,ey+q);g.moveTo(31+q,ey-q);g.lineTo(31-q,ey+q);},null,"#333",2);}
   else if(ph>1)P(g,g=>g.arc(31,ey,er+.6,Math.PI-.1,.1),hsl(k.a,-8),hsl(k.a,-28),1);
@@ -1029,7 +1065,7 @@ const FLUO={koralle:["255,80,140",80],faecher:["200,90,255",90],pilze:["80,255,2
    weiche Schatten, Glanz und eine Oberfläche passend zum Material. Danach liegt sie im Speicher. */
 const MAT={ /* r = Rauheit, f = Feinheit, s = Glanz, b = Wölbung, v = Farbschwankung, st = Maserung */
  stein:{r:1.5,f:.055,s:.05,b:1,v:.2},holz:{r:1.2,f:.05,s:.05,b:1,v:.2,st:1},blatt:{r:.35,f:.05,s:.2,b:1.1,v:.17},
- koralle:{r:1.15,f:.13,s:.1,b:1.15,v:.16},metall:{r:.3,f:.05,s:.75,b:1.1,v:.12},glas:{r:.06,f:.03,s:1,b:1,v:.05},glatt:{r:.35,f:.06,s:.12,b:1,v:.08},sand:{r:1.1,f:.16,s:.03,b:.9,v:.12},fisch:{r:.22,f:.16,s:.34,b:1.05,v:.09}
+ koralle:{r:1.15,f:.13,s:.1,b:1.15,v:.16},metall:{r:.3,f:.05,s:.75,b:1.1,v:.12},glas:{r:.06,f:.03,s:1,b:1,v:.05},glatt:{r:.35,f:.06,s:.12,b:1,v:.08},sand:{r:1.1,f:.16,s:.03,b:.9,v:.12},fisch:{r:.22,f:.16,s:.26,b:1.05,v:.025}
 };
 const MATOF={gras:"blatt",moos:"blatt",vallis:"blatt",anubias:"blatt",farn:"blatt",rotala:"blatt",bambus:"blatt",tang:"blatt",seerose:"blatt",koralle:"koralle",faecher:"koralle",hirn:"koralle",roehre:"koralle",anemone:"koralle",tisch:"koralle",blasen:"glas",muschel:"koralle",wurzel:"holz",truhe:"holz",wrack:"holz",anker:"metall",helm:"metall",uboot:"metall",flasche:"glas",kristall:"glas",pilze:"koralle",krug:"sand",burg:"sand",kiesel:"glatt",stiefel:"glatt",reifen:"glatt",schaedel:"glatt",torii:"glatt",kraken:"glatt",flugzeug:"glatt",skelett:"glatt",thron:"glatt",dreizack:"metall",palast:"glatt",pyramide:"sand",rasen:"blatt",cabomba:"blatt",amazonas:"blatt",lotus:"blatt",mangrove:"holz",seeigel:"koralle",seestern:"koralle",rosen:"koralle",fass:"koralle",geweih:"koralle",holzfass:"holz",schnecke:"glatt",steuerrad:"holz",kanone:"metall",muenzen:"metall",delfin:"glatt",pagode:"glatt",leuchtturm:"glatt"};
 const SWAY={gras:1,vallis:1,anubias:.35,farn:.5,rotala:.7,bambus:.35,tang:1.2,seerose:.7,anemone:.8,faecher:.35,rasen:.25,cabomba:.9,amazonas:.5,lotus:.5};
@@ -1047,14 +1083,14 @@ function realize(c,m,sc,seed=0,ox=0,oy=0){
   const w=c.width,h=c.height,g=c.getContext("2d"),im=g.getImageData(0,0,w,h),d=im.data,N=w*h,A=new Float32Array(N),B=new Float32Array(N),L=new Float32Array(N),M=MAT[m],fish=m==="fisch";
   for(let i=0,j=0;i<N;i++,j+=4){A[i]=d[j+3]/255;B[i]=fish?clamp((A[i]-.9)*14,0,1):A[i];L[i]=(d[j]*.3+d[j+1]*.59+d[j+2]*.11)/255*A[i];}
   /* Höhe: runder Körper + innere Formen + Oberfläche. Flossen (halb durchsichtig) bleiben flach */
-  const e1=blurA(B,w,h,2.2*sc),e2=blurA(blurA(B,w,h,6*sc),w,h,5*sc),e3=blurA(blurA(B,w,h,(fish?17:14)*sc),w,h,(fish?14:11)*sc),lb=blurA(L,w,h,Math.max(1,sc*1.2)),lw=blurA(L,w,h,5*sc),aw=blurA(A,w,h,5*sc),H=new Float32Array(N),V=new Float32Array(N),kl=fish?.7:m==="stein"?1.4:2.8;
+  const e1=blurA(B,w,h,2.2*sc),e2=blurA(blurA(B,w,h,6*sc),w,h,5*sc),e3=blurA(blurA(B,w,h,(fish?17:14)*sc),w,h,(fish?14:11)*sc),lb=blurA(L,w,h,Math.max(1,sc*1.2)),lw=blurA(L,w,h,5*sc),aw=blurA(A,w,h,5*sc),H=new Float32Array(N),V=new Float32Array(N),SH=fish?new Float32Array(N):null,kl=fish?.7:m==="stein"?1.4:2.8;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(!A[i])continue;const X=x/sc+seed*17,Y=y/sc+seed*31,f=M.f;
     V[i]=vnoise(X*.02+3,Y*.02+7)*.6+vnoise(X*.07,Y*.07+4)*.4;let n;
     if(fish){
+      /* Körper: angedeutete Schuppen, zum Kopf und Bauch hin auslaufend. Flossen: feine Strahlen */
       const px=x/sc-ox,py=y/sc-oy;
-      if(B[i]>.5){const v=py/3.4,ro=Math.floor(v),u=px/4.2+(ro&1)*.5,du=u-Math.floor(u)-.5,dv=v-ro-.5;n=(.5-Math.hypot(du+.22,dv)*1.05)*(px<22?.95:.12);}
-      else{const a=px<-38?Math.atan2(py,px+22):Math.atan2(py,px+4);n=Math.sin(a*(px<-38?62:44))*.5+Math.sin(a*171)*.12;}
-      n*=.62;
+      if(B[i]>.5){const ro=Math.round(py/3.1),u=((px+(ro&1)*2.7)/5.4%1+1)%1-.5,v=py/3.1-ro,q=clamp((17-px)/12,0,1)*clamp((px+40)/10,0,1);n=(Math.sqrt(Math.max(0,1-(u-.12)*(u-.12)*2.6-v*v*1.7))-.7)*.3*q;SH[i]=n;}
+      else{const t=px<-38,a=t?Math.atan2(py,px+22):Math.atan2(py,px+4),z=Math.sin(a*(t?46:38));n=z*.2;SH[i]=z;}
     }else n=((M.st?vnoise(X*f*.9,Y*f*6)*.65+vnoise(X*f*3,Y*f*16)*.35:vnoise(X*f,Y*f)*.45+vnoise(X*f*2.7+9,Y*f*2.7)*.3+vnoise(X*f*7+5,Y*f*7)*.25)-.5)*1.5*M.r;
     H[i]=(Math.min(1,e1[i]*1.1)*(fish?1.6:1.8)+e2[i]*(fish?11:10)+e3[i]*(fish?26:17))*M.b+lb[i]*kl+n;}
   {const q=blurA(H,w,h,Math.max(1,sc*(fish?.5:1.25))),z=fish?.35:.82;for(let i=0;i<N;i++)if(A[i]>.6)H[i]+=(q[i]-H[i])*z;}
@@ -1065,10 +1101,10 @@ function realize(c,m,sc,seed=0,ox=0,oy=0){
     /* dunkle Fugen und Falten vertiefen */
     const lo=lw[i]/Math.max(.05,aw[i]),ao=fish?1:1-clamp((lo-L[i]/a)*.45,0,.18),dep=1-(fish?.06:.2)*(y/h),rim=Math.pow(1-nz,2.2)*(fish?.12:.2);
     const z=((fish?.5:.56)+dif*(fish?.76:.64))*ao*dep*(1+(V[i]-.5)*(fish?2:1.1)*M.v);
-    let cR=d[j],cG=d[j+1],cB=d[j+2];const gr=cR*.3+cG*.59+cB*.11,ds=m==="glas"?.05:fish?.1:.2;cR+=(gr-cR)*ds;cG+=(gr-cG)*ds;cB+=(gr-cB)*ds;
+    let cR=d[j],cG=d[j+1],cB=d[j+2];const gr=cR*.3+cG*.59+cB*.11,ds=m==="glas"?.05:fish?.2:.2;cR+=(gr-cR)*ds;cG+=(gr-cG)*ds;cB+=(gr-cB)*ds;
     const tw=(V[i]-.5)*M.v*(fish?70:42);
     d[j]=cR*z+tw*.6+sp*235+rim*70;d[j+1]=cG*z+tw*.3+sp*240+rim*130;d[j+2]=cB*z-tw*.5+sp*235+rim*140;
-    if(fish&&B[i]<.5)d[j+3]*=.86;}
+    if(fish){if(B[i]<.5){const e=1+SH[i]*.09;d[j]*=e;d[j+1]*=e;d[j+2]*=e;d[j+3]*=.8+SH[i]*.09;}else{const e=1+SH[i]*.3;d[j]*=e;d[j+1]*=e;d[j+2]*=e;}}}
   g.putImageData(im,0,0);return c;
 }
 /* Kopie für die Grafikkarte, damit das Zeichnen schnell bleibt */
@@ -1076,17 +1112,16 @@ function onGpu(c){const o=document.createElement("canvas");o.width=c.width;o.hei
 const RC_=new Map();
 /* Fische: gleiche Aufbereitung, der Schwanz schlägt durch eine Welle im fertigen Bild */
 const FC=new Map(),FB={x:128,r:88};
-const fishY=f=>{const z=SP[f.sp];if(BOT[f.sp])return 58;return Math.min(112,z.h+(z.dors==="wing"?62:z.tail==="phoenix"||z.x?60:46));};
+const fishY=f=>{const z=formOf(f);if(BOT[f.sp])return 58;return Math.min(112,z.h+(z.dors==="wing"?62:z.tail==="phoenix"||z.x?60:46));};
 function fishSprite(f,t,dead,sc){
   const st=f.mut==="regen"?Math.floor(t*40/15)%24:0,ill=Math.round((f.ill||0)*4)/4,key=[f.sp,seedOf(f),f.a,f.b,f.c,f.pat,f.mut,ill,dead?1:0,st,sc,BOT[f.sp]?f.fr||0:0].join("|");let o=FC.get(key);if(o)return o;
   const Y=fishY(f),c=document.createElement("canvas");c.width=Math.ceil((FB.x+FB.r)*sc);c.height=Math.ceil(Y*2*sc);const g=c.getContext("2d",{willReadFrequently:true}),hz=HAZE;
   g.setTransform(sc,0,0,sc,FB.x*sc,Y*sc);FX=1;HAZE=0;try{drawFish(g,{...f,ill},f.mut==="regen"?st*15/40:.35,0,dead);}finally{FX=0;HAZE=hz;}
   realize(c,BOT[f.sp]?"glatt":"fisch",sc,0,FB.x,Y);
-  if(!dead&&!BOT[f.sp]){const h=SP[f.sp].h,er=clamp(h*.21,4.2,6.6),ex=31,ey=-h*.18,sick=phaseOf({ill})>1,al=f.mut==="albino",sk=greyed({ill},coloursOf(f,0)).a;g.setTransform(sc,0,0,sc,FB.x*sc,Y*sc);
+  if(!dead&&!BOT[f.sp]){const h=formOf(f).h,er=clamp(h*.19,3.8,5.8),ex=31,ey=-h*.18,sick=phaseOf({ill})>1,al=f.mut==="albino",sk=greyed({ill},coloursOf(f,0)).a;g.setTransform(sc,0,0,sc,FB.x*sc,Y*sc);
     const ci=(x,y,q,z)=>{g.fillStyle=z;g.beginPath();g.arc(x,y,q,0,7);g.fill();};
-    let l=g.createRadialGradient(ex,ey,er*.8,ex,ey,er*1.5);l.addColorStop(0,"rgba(10,16,20,.5)");l.addColorStop(1,"rgba(10,16,20,0)");ci(ex,ey,er*1.5,l);
-    l=g.createRadialGradient(ex-1,ey-1.500,1,ex,ey,er);if(al){l.addColorStop(0,"#f7b7bf");l.addColorStop(1,"#a83246");}else{l.addColorStop(0,"#f6e3a4");l.addColorStop(.62,"#c99a45");l.addColorStop(1,"#5c4218");}ci(ex,ey,er,l);
-    ci(ex+.4,ey,er*.6,al?"#6d0c1e":"#080b0e");ci(ex+er*.3,ey-er*.36,er*.2,"rgba(255,255,255,.95)");ci(ex-er*.28,ey+er*.34,er*.12,"rgba(255,255,255,.35)");
+    const ic=al?[350,60,62]:[[44,80,58],[32,72,52],[52,30,72],[196,36,62]][seedOf(f)%4||0],l=g.createRadialGradient(ex,ey,er*.45,ex,ey,er);l.addColorStop(0,hsl(ic,14));l.addColorStop(.7,hsl(ic));l.addColorStop(1,hsl(ic,-24));
+    ci(ex,ey,er*1.14,"rgba(10,18,26,.55)");ci(ex,ey,er,l);ci(ex+er*.06,ey,er*.58,al?"#8c1a30":"#090e12");ci(ex+er*.26,ey-er*.3,er*.2,"rgba(255,255,255,.95)");ci(ex-er*.22,ey+er*.3,er*.1,"rgba(255,255,255,.4)");
     if(sick){g.fillStyle=hsl(sk,-8);g.beginPath();g.arc(ex,ey,er*1.05,Math.PI-.1,.1);g.fill();}}
   const z=document.createElement("canvas");z.width=c.width;z.height=c.height;const q=z.getContext("2d");q.drawImage(c,0,0);q.globalCompositeOperation="source-in";q.fillStyle="#2f8a9c";q.fillRect(0,0,z.width,z.height);
   o={c:onGpu(c),z,Y};FC.set(key,o);if(FC.size>320)FC.delete(FC.keys().next().value);return o;
@@ -1097,7 +1132,7 @@ function paintFish(g,f,t,mv=1,dead=false,sc=1.8){
   FX=2;HAZE=0;if(!bt)drawFish(g,f,t,mv,dead);FX=0;HAZE=hz;
   const draw=im=>{if(!mv||bt){g.drawImage(im,-FB.x,-o.Y,W2,H2);return;}
     /* vorne ruhig, hinten eine durchlaufende Welle aus gescherten Streifen */
-    const ph=t*7*mv+(f.born%7),at=x=>x>14?0:Math.sin(ph+x*.03)*6.500*Math.pow((14-x)/62,1.500),k=cw/W2,n=10,x0=-FB.x,dx=(14-x0)/n;
+    const ph=PHASE===null?t*7*mv+(f.born%7):PHASE,at=x=>x>14?0:Math.sin(ph+x*.03)*6.500*AMP*Math.pow((14-x)/62,1.500),k=cw/W2,n=10,x0=-FB.x,dx=(14-x0)/n;
     g.drawImage(im,(14-x0)*k,0,cw-(14-x0)*k,ch,14,-o.Y,W2-(14-x0),H2);
     for(let i=0;i<n;i++){const x=x0+i*dx,a=at(x),b=at(x+dx),m=(b-a)/dx;g.save();g.transform(1,m,0,1,0,a-m*x);g.drawImage(im,i*dx*k,0,dx*k+.5,ch,x,-o.Y,dx+.5/k,H2);g.restore();}};
   draw(o.c);if(hz>.05){const a=g.globalAlpha;g.globalAlpha=a*hz*.34;draw(o.z);g.globalAlpha=a;}
@@ -1343,6 +1378,7 @@ function randomTank(){
   return t;
 }
 function fillNb(){
+  if(SRV||ONLINE){S.nb=[];S.fr=Array.isArray(S.fr)?S.fr.filter(x=>/^[0-9a-f]{16}$/.test(x)).slice(0,FR_MAX):[];initTrade();return;}
   for(const n of S.nb)if(NB_OLD[n.name])n.name=NB_OLD[n.name];
   const used=new Set(S.nb.map(n=>n.name));for(const nm of NBN.slice().sort(()=>Math.random()-.5)){if(S.nb.length>=NB_MAX)break;if(used.has(nm))continue;S.nb.push({id:uid(),name:nm,text:"",tank:randomTank(),hearts:0,last:0});}
   initFriends();initTrade();
@@ -1372,8 +1408,8 @@ function loadPreviews(){const run=++nbRun,l=[...document.querySelectorAll("#pane
 /* ---------- Erfahrung: jede Aufgabe zählt ein wenig ----------
    [Name, Punkte, höchstens pro Tag (0 = ohne Grenze)] */
 const XP={
-  feed:["Fisch füttern",1,40],clean:["Alge wegputzen",1,40],coin:["Münze aufheben",1,30],
-  help:["Nachbarn helfen",1,40],helpAll:["Nachbarbecken komplett versorgt",3,15],care:["Pflegetag geschafft",15,15],
+  feed:["Fisch füttern",1,25],clean:["Alge wegputzen",1,20],coin:["Münze aufheben",1,15],
+  help:["Nachbarn helfen",1,25],helpAll:["Nachbarbecken komplett versorgt",3,9],care:["Pflegetag geschafft",15,15],
   ph:["pH-Wert einstellen",2,4],food:["Vorrat kaufen",1,3],fish:["Tier kaufen",3,9],sell:["Tier verkaufen",1,3],bury:["Toten Fisch entfernen",1,3],
   trade:["Handel abschließen",5,15],deco:["Deko kaufen",2,8],sand:["Sand gestalten",2,4],sandNew:["Neue Sandfarbe kaufen",10,0],tank:["Neues Becken",40,0],
   breed:["Zucht starten",8,0],hatch:["Ei ausbrüten",10,0],neu:["Neue Art entdecken",25,0]
@@ -1620,13 +1656,23 @@ function step(dt,t){
     if(isBot(f)){stepBot(f,rt(f),k,dt,t);continue;}
     const r=rt(f),bx=inBox(f,k);let best=null,bd=1e9;
     for(const q of flakes){if(q.box!==bx||!wants(f,q.k))continue;const d=Math.hypot(q.x-r.x,q.y-r.y);if(d<bd){bd=d;best=q;}}
-    let sp=bx?26:60;
-    if(best){r.tx=best.x;r.ty=best.y;sp=230;if(bd<30+szOf(f,r)*28){flakes.splice(flakes.indexOf(best),1);eat(f,r,best.k);}}
-    else if(t>r.nt||Math.hypot(r.tx-r.x,r.ty-r.y)<40){if(bx){r.tx=rnd(BOX.x+80,BOX.x+BOX.w-80);r.ty=rnd(BOX.y+60,BOX.y+130);}else{r.tz=rnd(.6,1.15);const m=sideX(r.tz)+60;r.tx=rnd(V.x+m,V.x+V.w-m);r.ty=rnd(V.y+V.hud+70,690-far(r.tz)*50);}r.nt=t+rnd(4,10);}
-    const sick=phaseOf(f);sp*=1-sick*.2;if(sick>2&&!bx&&!best&&r.ty<520)r.ty=rnd(540,700);
-    const dx=r.tx-r.x,dy=r.ty-r.y,l=Math.hypot(dx,dy)||1,e=Math.min(1,dt*1.8);
-    r.vx+=(dx/l*sp-r.vx)*e;r.vy+=(dy/l*sp*.6-r.vy)*e;r.x+=r.vx*dt;r.y+=r.vy*dt;if(bx){r.x=clamp(r.x,BOX.x+70,BOX.x+BOX.w-70);r.y=clamp(r.y,BOX.y+50,BOX.y+150);}else{r.z+=((best?1:r.tz)-r.z)*Math.min(1,dt*.45);const m=sideX(r.z);r.x=clamp(r.x,V.x+m,V.x+V.w-m);r.y=clamp(r.y,V.y+70,floorY(r.z));}
-    if(Math.abs(r.vx)>8)r.d=r.vx>0?1:-1;r.face+=(r.d-r.face)*Math.min(1,dt*6);
+    if(r.sd===undefined){r.sd=rnd(0,7);r.ph=rnd(0,7);r.amp=.6;r.tilt=0;r.cr=rnd(28,56);}
+    let sp=bx?20:r.cr;
+    if(best){r.tx=best.x;r.ty=best.y;sp=150;if(bd<30+szOf(f,r)*28){flakes.splice(flakes.indexOf(best),1);eat(f,r,best.k);}}
+    else if(t>r.nt||Math.hypot(r.tx-r.x,r.ty-r.y)<55){
+      /* meist geradeaus weiter, ab und zu wenden, manchmal fast stehen bleiben */
+      r.cr=Math.random()<.22?rnd(8,16):rnd(28,58);
+      if(bx){r.tx=rnd(BOX.x+80,BOX.x+BOX.w-80);r.ty=rnd(BOX.y+60,BOX.y+130);}
+      else{r.tz=rnd(.6,1.15);const m=sideX(r.tz)+90,a=V.x+m,b=V.x+V.w-m,x=r.x+r.d*rnd(260,720);r.tx=Math.random()<.72&&x>a&&x<b?x:rnd(a,b);r.ty=clamp(r.y+rnd(-190,190),V.y+V.hud+90,660-far(r.tz)*60);}
+      r.nt=t+rnd(7,15);}
+    const sick=phaseOf(f);sp*=1-sick*.2;if(sick>2&&!bx&&!best&&r.ty<520)r.ty=rnd(540,640);
+    const dx=r.tx-r.x,dy=r.ty-r.y,l=Math.hypot(dx,dy)||1,e=1-Math.exp(-dt*(best?2.6:.9)),glide=.86+.14*Math.sin(t*.8+r.sd*3);
+    r.vx+=(dx/l*sp*glide-r.vx)*e;r.vy+=(dy/l*sp*.45-r.vy)*e;r.x+=r.vx*dt;r.y+=r.vy*dt;
+    if(bx){const x=clamp(r.x,BOX.x+70,BOX.x+BOX.w-70);if(x!==r.x){r.x=x;r.vx*=.5;r.nt=0;}r.y=clamp(r.y,BOX.y+50,BOX.y+150);}
+    else{r.z+=((best?1:r.tz)-r.z)*(1-Math.exp(-dt*.22));const m=sideX(r.z),x=clamp(r.x,V.x+m,V.x+V.w-m),y=clamp(r.y,V.y+70,floorY(r.z));if(x!==r.x&&!(held&&held.f===f)){r.x+=(x-r.x)*Math.min(1,dt*3);r.nt=0;}if(y!==r.y){r.y+=(y-r.y)*Math.min(1,dt*3);if(!best)r.ty=clamp(r.ty,V.y+V.hud+90,600);}}
+    const v=Math.hypot(r.vx,r.vy);if(r.vx*r.d<-7)r.d=-r.d;r.face+=(r.d-r.face)*(1-Math.exp(-dt*3.4));
+    r.tilt+=(clamp(r.vy/Math.max(40,Math.abs(r.vx)),-.32,.32)*.8-r.tilt)*(1-Math.exp(-dt*2.5));
+    r.amp+=(clamp(.4+v/95,.4,1.15)-r.amp)*(1-Math.exp(-dt*2));r.ph=(r.ph+dt*(1.9+v*.062)*(1-sick*.15))%(Math.PI*200);
   }
   for(const q of flakes){q.t+=dt;if(q.y<(q.box?BOX.y+140:790)){q.y+=FOOD[q.k].v*dt;q.x+=Math.sin(q.t*3+q.s)*22*dt;if(q.box)q.x=clamp(q.x,BOX.x+40,BOX.x+BOX.w-40);}}
   const gone=flakes.filter(q=>q.t>=26);if(gone.length){const w=gone.reduce((a,q)=>a+FOOD[q.k].w,0)*(k.fish.some(f=>SP[f.sp].bot&&SP[f.sp].bot.waste)?.25:1);if(!visit&&w)setPh(k,-CFG.phWaste*w);flakes=flakes.filter(q=>q.t<26);}
@@ -1746,7 +1792,7 @@ function render(t){
   for(const f of order){
     if(!boxed&&inBox(f,k)){drawBox(g,k,t);boxed=true;}
     const r=rt(f),s=szOf(f,r),fc=Math.abs(r.face)<.18?.18*(r.face<0?-1:1):r.face;
-    g.save();g.translate(r.x,r.y+(isBot(f)?0:Math.sin(t*1.6+r.z*20)*5));g.scale(fc*s,s);g.rotate(clamp(r.vy/260,-.4,.4));HAZE=inBox(f,k)?0:far(r.z);paintFish(g,f,t,(1+Math.hypot(r.vx,r.vy)/140)*(1-phaseOf(f)*.17));HAZE=0;g.restore();
+    g.save();g.translate(r.x,r.y+(isBot(f)?0:Math.sin(t*1.1+(r.sd||0))*4));g.scale(fc*s,s);g.rotate(r.tilt||0);if(!isBot(f)){PHASE=r.ph||0;AMP=r.amp||.6;}HAZE=inBox(f,k)?0:far(r.z);paintFish(g,f,t,(1+Math.hypot(r.vx,r.vy)/140)*(1-phaseOf(f)*.17));HAZE=0;PHASE=null;AMP=1;g.restore();
     const top=r.y-s*SP[f.sp].h-34*s-14,ph=phaseOf(f);
     if(ph){const x=r.x-46;P(g,g=>g.roundRect(x-30,top-17,60,34,17),ph>2?"#c22e1c":"#b86a00","#fff",3);g.fillStyle="#fff";g.font="700 20px Segoe UI,sans-serif";g.textAlign="center";g.fillText(ph+"/4",x,top+7);}
     if(foodOf(f)<30){P(g,g=>g.arc(r.x,top,18,0,7),"rgba(255,255,255,.92)");P(g,g=>{g.ellipse(r.x-2,top,8,5,0,0,7);g.moveTo(r.x+5,top);g.lineTo(r.x+12,top-5);g.lineTo(r.x+12,top+5);},"#d9482f");}
@@ -1780,7 +1826,7 @@ function useTool(){
   if(tool==="food"&&Date.now()-lastDrop>130&&flakes.length<40){
     if(!(S.food[S.fsel]>0)){if(Date.now()-lastDrop>1500){lastDrop=Date.now();toast(`${FOOD[S.fsel].n}: Vorrat leer. Nachschub gibt es im Shop.`);}return;}
     lastDrop=Date.now();S.food[S.fsel]--;if(ONLINE)NET.op({o:"drop",k:S.fsel,n:visit?1:0});foods();flakes.push({x:clamp(mouse.x+rnd(-18,18),V.x+40,V.x+V.w-40),y:Math.max(V.y+30,mouse.y),t:0,s:rnd(0,7),k:S.fsel,box:!visit&&inRect(mouse.x,mouse.y)});}
-  if(tool==="sponge")for(const a of k.algae.slice())if(Math.hypot(a.x-mouse.x,a.y-mouse.y)<a.r+34){a.hp-=.12;if(a.hp<=0){k.algae.splice(k.algae.indexOf(a),1);snd(760,.08);if(ONLINE){NET.op({o:"clean",a:a.id,n:visit?visit.id:undefined});gain(visit?"help":"clean",a.x,a.y-34);if(visit)visitBox();}else if(visit)helped(CFG.payHelp,a.x,a.y);else{S.coins+=CFG.payClean;gain("clean",a.x,a.y-34);pop(a.x,a.y,"+"+CFG.payClean);hit("clean");careCheck();}hud();}}
+  if(tool==="sponge")for(const a of k.algae.slice())if(Math.hypot(a.x-mouse.x,a.y-mouse.y)<a.r+34){a.hp-=.12;if(a.hp<=0){k.algae.splice(k.algae.indexOf(a),1);snd(760,.08);if(ONLINE){if(visit)NET.help(null,a.id);else NET.op({o:"clean",a:a.id});gain(visit?"help":"clean",a.x,a.y-34);if(visit)visitBox();}else if(visit)helped(CFG.payHelp,a.x,a.y);else{S.coins+=CFG.payClean;gain("clean",a.x,a.y-34);pop(a.x,a.y,"+"+CFG.payClean);hit("clean");careCheck();}hud();}}
 }
 cv.addEventListener("pointerdown",e=>{
   pos(e);mouse.down=true;mouse.in=true;cv.setPointerCapture(e.pointerId);const k=tank();
@@ -2047,7 +2093,7 @@ function findFish(id){for(const t of S.tanks){const f=t.fish.find(f=>f.id===id);
 function fishCard(f){
   const own=!visit,g=growth(f),fo=foodOf(f),others=S.tanks.map((t,i)=>[t,i]).filter(([t])=>!t.fish.includes(f)&&fits(t,f.sp));
   dialog(`${thumb(f,"big")}<h2 style="margin-top:12px">${esc(f.name)}</h2><p>${SP[f.sp].n}${f.mut?", "+MUT[f.mut].n:""} ${rar(rarOf(f))}</p>${own?`<input type="text" maxlength="16" value="${esc(f.name)}" data-name="${f.id}" aria-label="Name des Fisches">`:""}
-  ${(m=>`<div class="must"><div><b>${m.name}</b><small>Muster Nr. ${num(m.n)}</small></div>${own?`<label>Dein Liebhaberwert<input type="number" min="0" max="999999999" step="1" inputmode="numeric" placeholder="noch nicht festgelegt" value="${wertOf(f)||""}" data-wert="${f.id}"></label>`:""}<button class="btn soft" data-act="png" data-v="${f.id}">Als Bild speichern</button></div>`)(musterOf(f))}
+  ${(m=>`<div class="must"><div><b>${m.name}</b><small>Muster Nr. ${num(m.n)}${formOf(f).form?`<br>Form: ${formOf(f).form}`:""}</small></div>${own?`<label>Dein Liebhaberwert<input type="number" min="0" max="999999999" step="1" inputmode="numeric" placeholder="noch nicht festgelegt" value="${wertOf(f)||""}" data-wert="${f.id}"></label>`:""}<button class="btn soft" data-act="png" data-v="${f.id}">Als Bild speichern</button><button class="btn" data-act="ride" data-v="${f.id}">Mit seinen Augen sehen (3D)</button></div>`)(musterOf(f))}
   <p class="muted" style="margin-bottom:4px">Satt: ${Math.round(fo)} %</p><div class="meter"><i style="width:${fo}%"></i></div>
   <p><b>${phaseOf(f)?`Krank, Phase ${phaseOf(f)} von 4: ${ILL[phaseOf(f)]}`:"Gesund"}</b>${phaseOf(f)&&own?`<br><span class="muted">${phOk(S.tanks[S.cur])?"Das Wasser ist gut. Gesund in etwa "+dur(f.ill/CFG.healPerDay*24*HOUR):"Bleibt das Wasser schlecht, kann er in "+dur((4-f.ill)/CFG.illMax*24*HOUR)+" sterben"}.</span>`:""}</p>
   <p class="muted">Passendes Futter: ${isBot(f)?"Algenflocken oder grobe Pellets":g<.5||SP[f.sp].size<80?"feine Flocken":"grobe Pellets"}${f.bc>now()?`<br>Münzbonus noch ${dur(f.bc-now())}`:""}${f.bb>now()?`<br>Zuchtbonus noch ${dur(f.bb-now())}`:""}</p>
@@ -2098,7 +2144,7 @@ const act={
  frnew(){if(visit)act.home();act.open("nb");},
  fradd(){if(!visit||isFriend(visit))return;if(S.fr.length>=FR_MAX)return toast("Deine Freundesliste ist voll (8 Plätze)");S.fr.push(visit.id);toast(`${visit.name} ist jetzt dein Freund`);visitBox();friendBar();save();},
  frdel(){if(!visit||!isFriend(visit))return;S.fr=S.fr.filter(x=>x!==visit.id);toast(`${visit.name} ist nicht mehr auf deiner Freundesliste`);visitBox();friendBar();save();},
- dive(){D3.start();},
+ dive(){D3.start();},ride(id){act.close();D3.start(id);},
  home(){visit=null;flakes=[];act.tool("hand");visitBox();},
  dflip(){cd(d=>d.flip=!d.flip);},dsmall(){cd(d=>d.s=Math.max(.5,d.s-.1));},dbig(){cd(d=>d.s=Math.min(1.9,d.s+.1));},
  dstore(){cd((d,t)=>{t.deco.splice(t.deco.indexOf(d),1);S.store[d.k]=(S.store[d.k]||0)+1;selDeco=null;decoBar();toast("Liegt im Lager, zu finden im Shop unter Deko");});},
@@ -2175,7 +2221,7 @@ setInterval(()=>{if(S&&speed!==1)shiftTime(speed*250);},250);
    ===================================================================== */
 const D3=(()=>{
 const RX=9,RZ=6,HY=8.5,UN=.0095,BX={x0:4.7,x1:8.7,y0:5.5,y1:8,z0:-4,z1:-1};
-let gl=null,cv3=null,pr=null,pp=null,on=false,T=null,K=null,ms={},tx={},fish=new Map(),decoM=new Map(),q=1,avg=16,lastMs=0,cam,keys={},joy={x:0,y:0},lift=0,look=null,follow=null,auto=false,pts=[],now3=0,hintT=0,builds=[];
+let gl=null,cv3=null,pr=null,pp=null,on=false,T=null,K=null,ms={},tx={},fish=new Map(),decoM=new Map(),q=1,avg=16,lastMs=0,cam,keys={},joy={x:0,y:0},lift=0,look=null,follow=null,ride=null,steer=0,auto=false,pts=[],now3=0,hintT=0,builds=[];
 /* ---------- kleine Mathematik ---------- */
 const mul=(a,b)=>{const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o;};
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],len=a=>Math.hypot(a[0],a[1],a[2]),nrm=a=>{const l=len(a)||1;return[a[0]/l,a[1]/l,a[2]/l];},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -2226,8 +2272,8 @@ const join=(...g)=>{const v=[],ix=[];for(const[a,b]of g){const o=v.length/8;v.pu
 /* ---------- Körper ---------- */
 /* Fisch: runder Leib nach der Körperform der Art, Flossen bleiben dünn. Maße wie in der Zeichnung, y zeigt nach oben */
 const STD=(g,h)=>{g.moveTo(50,2);g.bezierCurveTo(38,-h*1.18,-6,-h*1.3,-40,-5);g.lineTo(-40,5);g.bezierCurveTo(-6,h*1.26,38,h*1.08,50,2);};
-function fishMesh(sp,Y){
-  const s=SP[sp],h=s.h,g=canvas(1,1).getContext("2d");g.beginPath();(s.body&&BODY[s.body]||STD)(g,h);g.closePath();
+function fishMesh(s,Y){
+  const h=s.h,g=canvas(1,1).getContext("2d");g.beginPath();(s.body&&BODY[s.body]||STD)(g,h);g.closePath();
   const xs=[-128,-108,-90,-74,-60,-48];for(let x=-40;x<=48;x+=4)xs.push(x);xs.push(50,58,72,88);const R=13,ys=[-1.02],W2=FB.x+FB.r;
   const prof=xs.map(x=>{let a=null,b=null;if(x>-40&&x<50)for(let y=-h*1.5;y<=h*1.5;y+=.5)if(g.isPointInPath(x,y)){if(a===null)a=y;b=y;}return a===null?[0,.01]:[(a+b)/2,(b-a)/2];});
   const rows=2+R+2,f=sg=>(i,j)=>{const[c,hh]=prof[i],t=c-hh,b=c+hh;let y,z=0;if(j<2)y=-Y+(t+Y)*j/2;else if(j<=2+R){const a=Math.PI*(j-2)/R;y=c-hh*Math.cos(a);z=Math.sin(a)*(hh*.46+Math.min(hh,5)*.3);}else y=b+(Y-b)*(j-2-R)/2;const ty=j<2||j>2+R||hh<1?y:c+(y-c)*.93;return[xs[i],-y,z*sg,(xs[i]+FB.x)/W2,(ty+Y)/(2*Y)];};
@@ -2282,15 +2328,16 @@ const meshes=new Map();
 function animal(f,dead){
   let o=fish.get(f.id);const k=keyOf(f)+(dead?"d":"");if(o&&o.k===k)return o;
   const bt=!!BOT[f.sp],s=fishSprite({...f,fr:0},.35,dead,2.2);if(!o){const p=spot(f,!dead&&boxed(f));o={p,v:[rnd(-.4,.4),0,rnd(-.4,.4)],d:nrm([rnd(-1,1),0,rnd(-1,1)]),g:spot(f,!dead&&boxed(f)),nt:0,ph:rnd(0,7),t:[]};fish.set(f.id,o);}
-  o.k=k;o.t=[tex(pot(s.c),o.t[0])];const mk=f.sp;if(!meshes.has(mk))meshes.set(mk,bt?puff(s.c,-FB.x,-s.Y,FB.x+FB.r,s.Y*2,Math.min(18,SP[f.sp].h*.6)):fishMesh(f.sp,s.Y));o.m=meshes.get(mk);o.bt=bt;if(bt)builds.push([o,f,1]);return o;
+  o.k=k;o.t=[tex(pot(s.c),o.t[0])];const fm=formOf(f),mk=bt?f.sp:[Math.round(fm.h),fm.body||"",Math.round(s.Y)].join();if(!meshes.has(mk))meshes.set(mk,bt?puff(s.c,-FB.x,-s.Y,FB.x+FB.r,s.Y*2,Math.min(18,SP[f.sp].h*.6)):fishMesh({...fm,h:Math.round(fm.h)},s.Y));o.m=meshes.get(mk);o.bt=bt;if(bt)builds.push([o,f,1]);return o;
 }
 function moveFish(f,o,dt,t){
   const bx=boxed(f),bot=isBot(f),s=SP[f.sp],sc=scaleOf(f),L=s.size/100*(.5+.5*growth(f)),sick=phaseOf(f);
   if(bx!==o.bx){o.bx=bx;o.p=spot(f,bx);o.g=spot(f,bx);}
   if(t>o.nt||len(sub(o.g,o.p))<.6){o.g=spot(f,bx);o.nt=t+rnd(5,13);o.sp=bot?s.bot.v*.012*(Math.random()<.4?.05:1):rnd(.45,1.15);if(!bot&&!bx&&Math.random()<.3){const c=cam.p;o.g=[clamp(c[0]+rnd(-2.5,2.5),-7.5,7.5),clamp(c[1]+rnd(-.8,.8),1.2,7.2),clamp(c[2]+rnd(-2.5,2.5),-4.7,4.7)];}}
   const g=o.g.slice();if(bot)g[1]=o.p[1];let w=nrm(sub(g,o.p)).map(v=>v*o.sp*(1-sick*.2)*(bx?.35:1));
+  if(ride===f.id&&o.w)w=o.w.slice();
   /* Taucher und Deko ausweichen */
-  const c=sub(o.p,cam.p),cd=len(c),R=1.4+L*1.35;if(!bx&&cd<R&&follow!==f.id){const n=nrm(c);w=w.map((v,i)=>v+(bot&&i===1?0:n[i])*(R-cd)*3);}
+  const c=sub(o.p,cam.p),cd=len(c),R=1.4+L*1.35;if(!bx&&cd<R&&follow!==f.id&&ride!==f.id){const n=nrm(c);w=w.map((v,i)=>v+(bot&&i===1?0:n[i])*(R-cd)*3);}
   if(!bot&&!bx)for(const d of T.deco){const[x,z]=toFloor(d.x,d.y),h=DH[d.k]*d.s*.0105,e=Math.hypot(o.p[0]-x,o.p[2]-z),r=DW[d.k]*d.s*.008+.35;if(o.p[1]<h+.3&&e<r){const k=(r-e)*1.6/(e||1);w[0]+=(o.p[0]-x)*k;w[2]+=(o.p[2]-z)*k;w[1]+=.35;}}
   const a=Math.min(1,dt*1.5);for(let i=0;i<3;i++){o.v[i]+=(w[i]-o.v[i])*a;o.p[i]+=o.v[i]*dt;}
   const m=.45+L*.55;if(bx){o.p[0]=clamp(o.p[0],BX.x0+.5,BX.x1-.5);o.p[1]=clamp(o.p[1],BX.y0+.4,BX.y1-.4);o.p[2]=clamp(o.p[2],BX.z0+.4,BX.z1-.4);}
@@ -2311,6 +2358,14 @@ function size(){const w=Math.max(280,innerWidth),h=Math.max(200,innerHeight),d=M
 function control(dt,t){
   const f=[Math.sin(cam.yaw)*Math.cos(cam.pit),Math.sin(cam.pit),-Math.cos(cam.yaw)*Math.cos(cam.pit)],r=[Math.cos(cam.yaw),0,Math.sin(cam.yaw)],k=c=>keys[c]?1:0;
   const mx=k("d")+k("arrowright")-k("a")-k("arrowleft")+joy.x,mz=k("w")+k("arrowup")-k("s")-k("arrowdown")-joy.y,my=k(" ")+k("e")+k("r")-k("shift")-k("q")-k("f")+lift;
+  const rd=ride&&fish.get(ride);if(ride&&(!rd||!T.fish.some(x=>x.id===ride)))setRide(null);
+  if(rd&&ride){
+    /* selbst steuern; ohne Eingabe schwimmt der Fisch, wie er will */
+    const on=!!(mx||mz||my);steer=on?1.6:Math.max(0,steer-dt);if(on){const F=T.fish.find(x=>x.id===ride),bt=isBot(F),v=bt?.9:2.3,w=nrm([f[0]*mz+r[0]*mx,bt?0:f[1]*mz+my*.8,f[2]*mz+r[2]*mx]);rd.w=w.map(x=>x*v);}else rd.w=steer>0?[0,0,0]:null;
+    const F=T.fish.find(x=>x.id===ride),k=scaleOf(F),L=50*k,g=[rd.p[0]+rd.d[0]*L*.62,rd.p[1]+rd.d[1]*L*.6+SP[F.sp].h*k*.35,rd.p[2]+rd.d[2]*L*.62],a=1-Math.exp(-dt*11);for(let i=0;i<3;i++)cam.p[i]+=(g[i]-cam.p[i])*a;
+    if(!on&&!look&&steer<=0){turnTo([cam.p[0]+rd.d[0],cam.p[1]+rd.d[1]*.6,cam.p[2]+rd.d[2]],dt*1.7);}cam.v=[0,0,0];
+    cam.p[0]=clamp(cam.p[0],-RX+.3,RX-.3);cam.p[2]=clamp(cam.p[2],-RZ+.3,RZ-.3);cam.p[1]=clamp(cam.p[1],floorH(cam.p[0],cam.p[2])+.22,HY-.2);return;
+  }
   if(mx||mz||my){if(follow)setFollow(null);auto=false;}
   const o=follow&&fish.get(follow);if(follow&&!o)setFollow(null);
   if(o){const F=T.fish.find(x=>x.id===follow),L=F?1.5+SP[F.sp].size*.012*growth(F):2;const g=[o.p[0]-o.d[0]*L*1.2+o.d[2]*L*1.25,o.p[1]+L*.4,o.p[2]-o.d[2]*L*1.2-o.d[0]*L*1.25],a=Math.min(1,dt*1.5);for(let i=0;i<3;i++)cam.p[i]+=(g[i]-cam.p[i])*a;turnTo(o.p,dt*2.6);cam.v=[0,0,0];}
@@ -2327,7 +2382,7 @@ function draw(t,dt,msNow){
   size();control(dt,t);const L=lightOf(T),b=BG[T.bg],n=c=>hexRgb(c).map(v=>v/255),w=cv3.width,h=cv3.height,as=w/h;
   const bob=matchMedia("(prefers-reduced-motion:reduce)").matches?0:.05,e=[cam.p[0],cam.p[1]+Math.sin(t*.9)*bob,cam.p[2]],F=[Math.sin(cam.yaw)*Math.cos(cam.pit),Math.sin(cam.pit),-Math.cos(cam.yaw)*Math.cos(cam.pit)];
   right=nrm(cross(F,[0,1,0]));upv=cross(right,F);const V3=new Float32Array([right[0],upv[0],-F[0],0,right[1],upv[1],-F[1],0,right[2],upv[2],-F[2],0,-(right[0]*e[0]+right[1]*e[1]+right[2]*e[2]),-(upv[0]*e[0]+upv[1]*e[1]+upv[2]*e[2]),F[0]*e[0]+F[1]*e[1]+F[2]*e[2],1]);
-  VPm=mul(persp(as<1?1.32:1.12,as,.08,40),V3);
+  VPm=mul(persp((as<1?1.32:1.12)+(ride?.26:0),as,ride?.04:.08,40),V3);
   gl.viewport(0,0,w,h);const mc=n(b.mid);gl.clearColor(mc[0],mc[1],mc[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.depthMask(true);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(pr.p);U=pr.u;cur=curT=null;for(let i=0;i<3;i++)gl.enableVertexAttribArray(i);
   const lc=lightRgb(L,t,0),cl=(Array.isArray(lc)?lc:String(lc).split(",").map(Number)).map(v=>v/255*L.a*.55),mu=L.m?n(L.m).map(v=>.22+.78*v):[1,1,1],dirty=1-cleanOf(T),fb=n(b.bot),ft=n(b.mid).map((v,i)=>v*.45+n(b.top)[i]*.55),murk=(c,g)=>c.map((v,i)=>v+([.27,.4,.13][i]-v)*dirty*g);
@@ -2339,7 +2394,7 @@ function draw(t,dt,msNow){
   const al=T.fish.map(f=>{const o=animal(f);moveFish(f,o,dt,t);return{f,o,e:len(sub(o.p,e))};});for(const{f,o}of al)if(!o.bx)sh(o.p[0],o.p[2],SP[f.sp].size*.0075*(.4+.6*growth(f)),clamp(.7-o.p[1]*.075,.12,.7));gl.depthMask(true);
   /* Deko, Tiere, Münzen: von hinten nach vorne */
   const list=dl.map(o=>[o.e,()=>{const s=o.d.s*.0105;put(o.o.m,o.o.t,ry([o.x,floorH(o.x,o.z)-.02,o.z],(o.d.x*7%100/100-.5)*(o.o.sway?3:.7)+(o.d.flip?Math.PI:0),s),{sway:o.o.sway*.13,ph:t*1.1+o.x,cut:.3,ca:.6,em:L.uv&&FLUO[o.d.k]?.5:0});}]);
-  for(const{f,o,e:d}of al)list.push([d,()=>{const X=o.d,Z=nrm(cross(X,[0,1,0])),Y=cross(Z,X),s=scaleOf(f),fr=o.bt&&o.t.length>1?Math.floor(t*(f.sp==="rochen"?7:SP[f.sp].bot.v>20?13:6))%o.t.length:0;put(o.m,o.t[o.bt&&len(o.v)>.05?fr:0],basis(o.p,X,Y,Z,s),{c:(a=>[1,1,1,a])(clamp((d-L3(f)*.3)/(.25+L3(f)*.35),.0,1)),tail:o.bt?0:8.5,ph:o.ph,hue:f.mut==="regen"?t*.7:0,cut:.1,ca:.5,em:f.mut==="leucht"||SP[f.sp].glow?.28:L.uv?.22:0});}]);
+  for(const{f,o,e:d}of al)if(ride!==f.id)list.push([d,()=>{const X=o.d,Z=nrm(cross(X,[0,1,0])),Y=cross(Z,X),s=scaleOf(f),fr=o.bt&&o.t.length>1?Math.floor(t*(f.sp==="rochen"?7:SP[f.sp].bot.v>20?13:6))%o.t.length:0;put(o.m,o.t[o.bt&&len(o.v)>.05?fr:0],basis(o.p,X,Y,Z,s),{c:(a=>[1,1,1,a])(clamp((d-L3(f)*.3)/(.25+L3(f)*.35),.0,1)),tail:o.bt?0:8.5,ph:o.ph,hue:f.mut==="regen"?t*.7:0,cut:.1,ca:.5,em:f.mut==="leucht"||SP[f.sp].glow?.28:L.uv?.22:0});}]);
   (visit?[]:T.dead||[]).forEach((f,i)=>{const o=animal(f,true);list.push([9,()=>put(o.m,o.t[0],basis([-5+i*2.1%10,HY-.45+Math.sin(t+i)*.05,-2+i%3*2],[1,0,0],[0,-1,0],[0,0,-1],scaleOf(f)),{cut:.1})]);});
   const cs=visit?[]:S.tanks[S.cur].drops||[];for(const c of cs){const[x,z]=toFloor(c.x,c.y),r=restY(c),y=floorH(x,z)+.4+Math.max(0,r-(c.p??r))*.0105,p=[x,Math.min(y,HY-.5),z];if(len(sub(p,cam.p))<1.25){take(c);snd(880,.1);hud();continue;}list.push([len(sub(p,e)),()=>put(ms.coin,tx.coin,ry(p,t*1.7+c.s,.0036+Math.min(c.v,20)*.00008),{em:.25,ca:.3,cut:.3})]);}
   eggsOf(T).forEach((n,i)=>list.push([4,()=>put(ms.egg,tx.egg,ry([BX.x0+.8+i*1.1,BX.y0+.32,(BX.z0+BX.z1)/2],t*.3,.0052),{em:now()>=n.t?.25+.2*Math.sin(t*4):0,cut:.3})]));
@@ -2351,7 +2406,7 @@ function draw(t,dt,msNow){
   /* Leuchten und Lichtstrahlen */
   gl.depthMask(false);gl.blendFunc(gl.ONE,gl.ONE);const gw=(p,r,c,a)=>put(ms.quad,tx.glow,basis(p,right,upv,F.map(v=>-v),r),{mode:3,c:[c[0]*a,c[1]*a,c[2]*a,1],cut:0});
   const hs=(c,l)=>{const a=c[1]/100*Math.min(l,1-l),f=x=>{const k=(x+c[0]/30)%12;return l-a*Math.max(-1,Math.min(k-3,9-k,1));};return[f(0),f(8),f(4)];};
-  for(const{f,o}of al){const gwd=f.mut==="leucht"||SP[f.sp].glow||f.sp==="nacht"||f.sp==="lichtsegel";if(phaseOf(f)<2&&(gwd||L.uv))gw(o.p,SP[f.sp].size*.024,hs(coloursOf(f,t).b,.6),gwd?.42:.2);}
+  for(const{f,o}of al){const gwd=f.mut==="leucht"||SP[f.sp].glow||f.sp==="nacht"||f.sp==="lichtsegel";if(ride!==f.id&&phaseOf(f)<2&&(gwd||L.uv))gw(o.p,SP[f.sp].size*.024,hs(coloursOf(f,t).b,.6),gwd?.42:.2);}
   if(L.uv)for(const o of dl){const g=FLUO[o.d.k];if(g)gw([o.x,g[1]*o.d.s*.0105,o.z],DW[o.d.k]*.034*o.d.s,g[0].split(",").map(v=>v/255),.45);}
   for(let i=0;i<7;i++){const x=-7+i*2.4+Math.sin(t*.2+i)*.5,z=-3.6+(i*37%70)/10,a=(.075+.05*Math.sin(t*.5+i*2))*(L.uv?.5:1),X=nrm([right[0],0,right[2]]);put(ms.quad,tx.ray,basis([x-.8,HY-3.1,z],X,nrm([.26,1,.05]),[0,0,1],1.5+i%3*.6,6.4,1),{mode:3,c:[a*(.8+cl[0]),a*(.95+cl[1]),a*(.9+cl[2]),1],cut:0});}
   /* Blasen und Schwebeteilchen */
@@ -2362,32 +2417,35 @@ function draw(t,dt,msNow){
   if(hintT&&t>hintT){hintT=0;$("dhint").classList.add("off");}
 }
 /* ---------- Bedienung ---------- */
-function setFollow(id){follow=id;if(id)auto=false;labels();}
-function labels(){const f=follow&&T.fish.find(x=>x.id===follow),n=$("dname");if(!n)return;n.hidden=!f;if(f)n.innerHTML=`<b>${esc(f.name)}</b> ${SP[f.sp].n}`;$("dauto").classList.toggle("on",auto);$("dfol").classList.toggle("on",!!follow);}
+function setFollow(id){follow=id;if(id){auto=false;setRide(null);}labels();}
+function setRide(id){const o=ride&&fish.get(ride);if(o)o.w=null;if(!id&&ride)cam.v=[0,0,0];ride=id;steer=0;document.body.classList.toggle("ride",!!id);if(id){follow=null;auto=false;const q=fish.get(id);if(q){cam.p=q.p.slice();cam.yaw=Math.atan2(q.d[0],-q.d[2]);cam.pit=0;}}labels();}
+function labels(){const f=(follow||ride)&&T.fish.find(x=>x.id===(follow||ride)),n=$("dname");if(!n)return;n.hidden=!f;if(f)n.innerHTML=ride?`Du bist <b>${esc(f.name)}</b>`:`<b>${esc(f.name)}</b> ${SP[f.sp].n}`;$("dride").classList.toggle("on",!!ride);$("dauto").classList.toggle("on",auto);$("dfol").classList.toggle("on",!!follow);}
 function hitFish(x,y){let b=null,bd=1e9;const w=innerWidth,h=innerHeight;for(const f of T.fish){const o=fish.get(f.id);if(!o)continue;const p=o.p,m=VPm,W=m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];if(W<.1)continue;const X=(m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12])/W,Y=(m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13])/W,d=Math.hypot((X*.5+.5)*w-x,(.5-Y*.5)*h-y),r=Math.max(26,SP[f.sp].size*.0085*h/W);if(d<r&&W<bd){bd=W;b=f;}}return b;}
 function hud3(){
-  const e=document.createElement("div");e.id="dive";e.innerHTML=`<button class="dx" id="dexit">${ICON.home}<span>Auftauchen</span></button><div id="dname" hidden></div><div id="dhint"></div><div class="db"><button id="dfol">Fisch folgen</button><button id="dauto">Treiben lassen</button></div><div id="djoy" aria-hidden="true"><i></i></div><div id="dlift"><button aria-label="Nach oben" data-l="1">▲</button><button aria-label="Nach unten" data-l="-1">▼</button></div>`;document.body.append(e);
-  $("dexit").onclick=()=>stop();$("dauto").onclick=()=>{auto=!auto;follow=null;labels();};$("dfol").onclick=()=>{const l=T.fish.filter(f=>!boxed(f));if(!l.length)return;const i=l.findIndex(f=>f.id===follow);if(i===l.length-1)setFollow(null);else setFollow(l[i+1].id);};
+  const e=document.createElement("div");e.id="dive";e.innerHTML=`<button class="dx" id="dexit">${ICON.home}<span>Auftauchen</span></button><div id="dname" hidden></div><div id="dhint"></div><div class="db"><button id="dride">Fisch sein</button><button id="dfol">Folgen</button><button id="dauto">Treiben</button></div><div id="djoy" aria-hidden="true"><i></i></div><div id="dlift"><button aria-label="Nach oben" data-l="1">▲</button><button aria-label="Nach unten" data-l="-1">▼</button></div>`;document.body.append(e);{const v=document.createElement("div");v.id="fisheye";document.body.append(v);}
+  $("dride").onclick=()=>{const l=T.fish.filter(f=>!boxed(f));if(!l.length)return;if(follow){setRide(follow);return;}const i=l.findIndex(f=>f.id===ride);setRide(i===l.length-1?null:l[i+1].id);};
+  $("dexit").onclick=()=>stop();$("dauto").onclick=()=>{setRide(null);auto=!auto;follow=null;labels();};$("dfol").onclick=()=>{const l=T.fish.filter(f=>!boxed(f));if(!l.length)return;const i=l.findIndex(f=>f.id===follow);if(i===l.length-1)setFollow(null);else setFollow(l[i+1].id);};
   const j=$("djoy"),kn=j.firstChild,mv=ev=>{const r=j.getBoundingClientRect();let x=(ev.clientX-r.left-r.width/2)/(r.width/2),y=(ev.clientY-r.top-r.height/2)/(r.height/2);const l=Math.hypot(x,y);if(l>1){x/=l;y/=l;}joy={x,y};kn.style.transform=`translate(${x*34}px,${y*34}px)`;},end=()=>{joy={x:0,y:0};kn.style.transform="";};
   j.onpointerdown=ev=>{j.setPointerCapture(ev.pointerId);mv(ev);};j.onpointermove=ev=>{if(ev.buttons)mv(ev);};j.onpointerup=j.onpointercancel=end;
   for(const b of $("dlift").children){b.onpointerdown=ev=>{b.setPointerCapture(ev.pointerId);lift=+b.dataset.l;};b.onpointerup=b.onpointercancel=()=>lift=0;}
   cv3.onpointerdown=ev=>{if(look)return;look={id:ev.pointerId,x:ev.clientX,y:ev.clientY,sx:ev.clientX,sy:ev.clientY,m:0};cv3.setPointerCapture(ev.pointerId);};
   cv3.onpointermove=ev=>{if(!look||look.id!==ev.pointerId)return;const dx=ev.clientX-look.x,dy=ev.clientY-look.y;look.x=ev.clientX;look.y=ev.clientY;look.m+=Math.abs(dx)+Math.abs(dy);if(look.m<7)return;if(follow)setFollow(null);if(auto){auto=false;labels();}const k=3.4/Math.max(500,innerHeight);cam.yaw-=dx*k;cam.pit=clamp(cam.pit+dy*k,-1.35,1.35);};
-  cv3.onpointerup=ev=>{if(look&&look.id===ev.pointerId){if(look.m<7){const f=hitFish(ev.clientX,ev.clientY);setFollow(f&&f.id!==follow?f.id:null);}look=null;}};cv3.onpointercancel=()=>look=null;
+  cv3.onpointerup=ev=>{if(look&&look.id===ev.pointerId){if(look.m<7&&!ride){const f=hitFish(ev.clientX,ev.clientY);setFollow(f&&f.id!==follow?f.id:null);}look=null;}};cv3.onpointercancel=()=>look=null;
   cv3.addEventListener("wheel",ev=>{ev.preventDefault();const s=-Math.sign(ev.deltaY)*1.4;cam.v[0]+=Math.sin(cam.yaw)*Math.cos(cam.pit)*s;cam.v[1]+=Math.sin(cam.pit)*s;cam.v[2]-=Math.cos(cam.yaw)*Math.cos(cam.pit)*s;},{passive:false});
 }
 addEventListener("keydown",e=>{if(!on||e.target.tagName==="INPUT"||!$("dlg").hidden)return;const k=e.key.toLowerCase();if(k==="escape"){stop();return;}if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(k))e.preventDefault();keys[k]=1;});
 addEventListener("keyup",e=>{delete keys[e.key.toLowerCase()];});addEventListener("blur",()=>{keys={};lift=0;});
-function start(){
+function start(id){
   if(on)return;if(!gl&&!init()){toast("Dein Browser unterstützt die 3D-Ansicht leider nicht");return;}
   if(!$("dive"))hud3();else if(!cv3.onpointerdown){$("dive").remove();hud3();}
   held=null;tool="hand";panel=null;show();bars();on=true;keys={};follow=null;auto=false;cam={p:[0,3.1,RZ-1.2],v:[0,0,-1.6],yaw:0,pit:-.04};lastMs=performance.now();avg=16;now3=0;fish.clear();builds=[];scene();document.body.classList.add("tauch");
   const c=matchMedia("(pointer:coarse)").matches;$("dive").classList.toggle("touch",c);$("dhint").textContent=c?"Links schwimmen, mit dem Finger umsehen, einen Fisch antippen zum Folgen":"W A S D schwimmen, Leertaste hoch, Umschalt runter, Maus ziehen zum Umsehen, Fisch anklicken zum Folgen";$("dhint").classList.remove("off");hintT=lastT+9;labels();snd(300,.4);
+  if(id){const f=T.fish.find(x=>x.id===id);if(f){animal(f);setRide(id);$("dhint").textContent=c?"Du bist der Fisch! Links steuern, mit dem Finger umsehen":"Du bist der Fisch! W A S D steuern, Leertaste hoch, Umschalt runter, Maus ziehen zum Umsehen";}}
 }
 function stop(){
-  if(!on)return;on=false;document.body.classList.remove("tauch");if(gl){for(const o of fish.values())for(const t of o.t)gl.deleteTexture(t);}fish.clear();bars();visitBox();hud();
+  if(!on)return;setRide(null);on=false;document.body.classList.remove("tauch");if(gl){for(const o of fish.values())for(const t of o.t)gl.deleteTexture(t);}fish.clear();bars();visitBox();hud();
 }
-return{start,stop,draw,get on(){return on;},_:()=>({cam,fish,q,avg,setFollow,err:gl&&gl.getError(),setQ(v){q=v;}})};
+return{start,stop,draw,get on(){return on;},_:()=>({cam,fish,q,avg,setFollow,setRide,ride,err:gl&&gl.getError(),setQ(v){q=v;}})};
 })();
 
 /* ---------- Handel: Fischmarkt, Tausch mit Nachbarn, Tausch mit Freunden per Code ---------- */
@@ -2416,7 +2474,7 @@ function initTrade(){
 /* Jeden Tag neue Angebote am Markt */
 function stockMarket(){
   if(S.mk.d===today()&&S.mk.l)return;S.mk.d=today();const w=k=>[5,5,3.2,1.2,.35][SP[k].r]*(unlocked(k)?2.2:.55),L=[];
-  while(L.length<MK.slots){const C=L.length<5?KS.filter(unlocked):KS;let s=Math.random()*C.reduce((a,k)=>a+w(k),0),k=C[0];for(const q of C)if((s-=w(q))<0){k=q;break;}if(L.filter(q=>q.f.sp===k).length>(L.length<5&&C.length<4?2:1))continue;const f=adultFish(k,{mut:Math.random()<.1?pick(Object.keys(MUT)):null,bred:!SP[k].lv});L.push({f,p:Math.max(20,Math.round(valueOf(f)*rnd(1.35,2.2)/5)*5),n:pick(S.nb).name});}
+  while(L.length<MK.slots){const C=L.length<5?KS.filter(unlocked):KS;let s=Math.random()*C.reduce((a,k)=>a+w(k),0),k=C[0];for(const q of C)if((s-=w(q))<0){k=q;break;}if(L.filter(q=>q.f.sp===k).length>(L.length<5&&C.length<4?2:1))continue;const f=adultFish(k,{mut:Math.random()<.1?pick(Object.keys(MUT)):null,bred:!SP[k].lv});L.push({f,p:Math.max(20,Math.round(valueOf(f)*rnd(1.35,2.2)/5)*5),n:S.nb.length?pick(S.nb).name:"Fischhändler"});}
   S.mk.l=L;
 }
 /* Verkaufte Tiere abrechnen, auch wenn das Spiel zu war */
@@ -2505,15 +2563,20 @@ setInterval(()=>{if(S)marketTick();},2000);
 /* =====================================================================
    7. START
    ===================================================================== */
+/* Neue Levelkurve und längere Zeiten: Level, Fortschritt und Wachstum bleiben, wie sie waren */
+function newTimes(){
+  if(S.xpV!==3){const c1=l=>l<=14?Math.round(60*Math.pow(l-1,1.9)):7846+(l-14)*1100,c2=l=>{const n=Math.min(l-1,15);return n*60+45*n*(n-1)/2+Math.max(0,l-16)*700;},o=S.xpV===2?c2:c1;let l=1;while(S.xp>=o(l+1))l++;const q=(S.xp-o(l))/(o(l+1)-o(l));S.xp=Math.min(xpFor(l+1)-1,Math.ceil(xpFor(l)+q*(xpFor(l+1)-xpFor(l))));S.xpV=3;}
+  if(S.zeit!==2){if(S.bal===2){const o=[2,3,5,7,10],n=now();for(const t of[...S.tanks,...S.nb.map(x=>x.tank)])for(const f of t.fish){const a=o[SP[f.sp].r]*TICK,b=growMs(f),q=(n-f.born)/a;f.born=q>=1?f.born-(b-a):n-Math.max(0,q)*b;}S.zeit=2;}}
+  S.sands.weiss=S.sands.erde=1;
+}
 /* Alte Spielstände auf die neuen Zeiten umrechnen: Wachstum bleibt anteilig erhalten */
 function upgrade(){
   stockUp(S);
-  /* neue Levelkurve: Level und Fortschritt bleiben gleich */
-  if(S.xpV!==2){const o=l=>l<=14?Math.round(60*Math.pow(l-1,1.9)):7846+(l-14)*1100;let l=1;while(S.xp>=o(l+1))l++;const q=(S.xp-o(l))/(o(l+1)-o(l));S.xp=Math.ceil(xpFor(l)+q*(xpFor(l+1)-xpFor(l)));if(S.xp>=xpFor(l+1))S.xp=xpFor(l+1)-1;S.xpV=2;}
+  newTimes();
   if(S.lvQ&&!(Number.isFinite(S.lvQ.a)&&Array.isArray(S.lvQ.g)&&S.lvQ.g.every(k=>DECO[k])))S.lvQ=null;
   if(S.bal===2)return;const o=[1.5,4,10,20,40],n=now();
   for(const t of [...S.tanks,...S.nb.map(x=>x.tank)]){for(const f of t.fish)f.born=n-clamp((n-f.born)/(o[SP[f.sp].r]*MIN),0,1)*growMs(f);t.algae.length=Math.min(t.algae.length,CFG.algaeMax);}
-  for(const x of S.nests)x.f.rest=0;for(const t of S.tanks)for(const f of t.fish)f.rest=0;S.bal=2;
+  for(const x of S.nests)x.f.rest=0;for(const t of S.tanks)for(const f of t.fish)f.rest=0;S.bal=2;S.zeit=2;
 }
 /* =====================================================================
    ONLINE: Verbindung zum Server. Der Server rechnet alles nach, das Spiel
@@ -2537,8 +2600,8 @@ NET.take=r=>{
   if(NET.after&&NET.can()){const f=NET.after;NET.after=null;f();}
 };
 NET.apply=()=>{
-  if(!NET.dirty||!NET.can())return;NET.dirty=false;const vid=visit&&visit.id,old=new Map(S.tanks.flatMap(t=>(t.drops||[]).map(c=>[c.id,c]))),first=!NET.seen;NET.seen=true;
-  S=structuredClone(NET.base);S.off=NET.off;if(vid)visit=S.nb.find(n=>n.id===vid)||null;
+  if(!NET.dirty||!NET.can())return;NET.dirty=false;const old=new Map(S.tanks.flatMap(t=>(t.drops||[]).map(c=>[c.id,c]))),first=!NET.seen;NET.seen=true;
+  S=structuredClone(NET.base);S.off=NET.off;
   /* neue Münzen fallen dort, wo der Fisch gerade schwimmt */
   for(const t of S.tanks)for(const c of t.drops||[]){const o=old.get(c.id);if(o){c.x=o.x;c.p=o.p;c.t=o.t;}else if(!first&&t===S.tanks[S.cur]&&!visit){const f=t.fish.find(f=>f.id===c.f);if(f){const r=rt(f);c.x=clamp(Math.round(r.x+rnd(-50,50)),200,1400);c.p=inBox(f,t)?BOX.y+BOX.h+20:r.y+20;}}else c.p=null;}
   hud();friendBar();foods();visitBox();const a=document.activeElement;if(panel&&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&$("panel").contains(a)))show();
@@ -2583,14 +2646,14 @@ function login(msg=""){
     catch(x){out.textContent=x.message;b.disabled=false;if(/Admin-Code/.test(x.message)&&f.code){f.querySelector(".adm").hidden=false;f.code.focus();}else if(m!=="up")f.pw.value="";}};
 }
 async function enter(){
-  const r=await api("sync",{rid:uid()+uid(),ver:-1,ops:[],hello:1});NET.name=r.name;NET.role=r.role;NET.reg=r.reg;NET.q=[];NET.cur=null;NET.on=true;NET.seen=false;visit=null;held=null;tool="hand";panel=null;run.clear();nbPick=[];if($("login"))$("login").hidden=true;TR.tab="buy";NET.take(r);S.nb.length&&mixNb();show();bars();
+  const r=await api("sync",{rid:uid()+uid(),ver:-1,ops:[],hello:1});NET.name=r.name;NET.role=r.role;NET.reg=r.reg;NET.q=[];NET.cur=null;NET.on=true;NET.seen=false;visit=null;held=null;tool="hand";panel=null;run.clear();nbPick=[];if($("login"))$("login").hidden=true;TR.tab="buy";NET.nb={f:[],o:null,t:0};NET.take(r);show();bars();NET.nbLoad();
 }
 if(ONLINE){
   const el=document.createElement("div");el.id="netz";el.hidden=true;document.body.append(el);
   save=()=>{};earn=()=>{};marketTick=()=>{};stockMarket=()=>{};careCheck=()=>{};addXp=()=>{};adminBar=()=>{};shiftTime=()=>{};
   growAlgae=t=>{if(!Number.isFinite(t.ph))t.ph=7.2;t.pt=t.at=now();t.n=loadN(t);};
   gain=(k,x,y)=>{if(x!=null)pop(x,y,"+"+XP[k][1]+" EP","#a8dcff");const e=$("lvl");e.classList.remove("bump");void e.offsetWidth;e.classList.add("bump");};
-  eat=(f,r,k)=>{const e=digest(f,k);if(e)pop(r.x,r.y-50,e,"#bff5d8");snd(420+Math.random()*160,.06);gain(visit?"help":"feed",r.x,r.y-(e?86:50));NET.op({o:"eat",f:f.id,k,n:visit?visit.id:undefined});hud();if(visit)visitBox();};
+  eat=(f,r,k)=>{const e=digest(f,k);if(e)pop(r.x,r.y-50,e,"#bff5d8");snd(420+Math.random()*160,.06);gain(visit?"help":"feed",r.x,r.y-(e?86:50));if(visit)NET.help([f.id,k]);else NET.op({o:"eat",f:f.id,k});hud();if(visit)visitBox();};
   take=c=>{const l=S.tanks[S.cur].drops;l.splice(l.indexOf(c),1);S.coins+=c.v;pop(c.x,(c.p??c.y)-24,"+"+c.v);NET.op({o:"take",ids:[c.id]});};
   const arg={buyTank:0,breed:0,mute:0,frfold:0};
   for(const n of["buyFish","buyDeco","place","sand","buyTank","breed","hatch","sell","buyFood","buyMed","bury","mkbuy"])act[n]=v=>{NET.op({o:"act",n,v:n in arg?undefined:v},1);if(n==="buyDeco"||n==="place")NET.after=()=>{const d=S.tanks[S.cur].deco.at(-1);panel=null;show();act.tool("edit");selDeco=d&&d.id;decoBar();toast("Zieh die Deko mit der Maus an ihren Platz");};};
@@ -2598,7 +2661,32 @@ if(ONLINE){
   const leave=()=>{const t=S.tanks[S.cur];if(tool==="edit")NET.op({o:"deco",t:t.id,d:t.deco.map(d=>[d.id,Math.round(d.x),Math.round(d.y),Math.round(d.s*100)/100,d.flip?1:0])},1);if(tool==="sandp"){gridSave(t);NET.op({o:"sand",t:t.id,sp:t.sp||""},1);}};
   {const f=act.tool;act.tool=v=>{if(v!==tool)leave();f(v);};}
   {const f=act.dstore;act.dstore=()=>{const id=selDeco,t=S.tanks[S.cur].id;f();if(id)NET.op({o:"dstore",t,id});};}
-  for(const n of["fradd","frdel"]){const f=act[n];act[n]=()=>{const id=visit&&visit.id;f();if(id)NET.op({o:"fr",id,on:isFriend(visit)});};}
+  for(const n of["fradd","frdel"])act[n]=async()=>{const v=visit;if(!v)return;if(n==="fradd"&&S.fr.length>=FR_MAX)return toast("Deine Freundesliste ist voll (8 Plätze)");if(await NET.do("nb",{a:n==="fradd"?"add":"del",id:v.id})){toast(n==="fradd"?`${v.name} ist jetzt in deiner Leiste`:`${v.name} ist nicht mehr in deiner Leiste`);NET.nbLoad();}};
+  /* ---- echte Nachbarn ---- */
+  NET.nb={f:[],o:null,t:0};
+  NET.nbLoad=async o=>{if(!NET.on||document.hidden)return;try{const r=await api("nb",{a:"list",o:!!o});NET.nb.f=r.f;if(o)NET.nb.o=r.o;NET.nb.t=Date.now();friendBar();if(panel==="nb"&&!(document.activeElement&&document.activeElement.id==="nbn"))show();}catch(e){}};
+  setInterval(()=>{if(NET.on&&Date.now()-NET.nb.t>50000)NET.nbLoad();},5000);
+  NET.hq=null;NET.help=(e,c)=>{const v=visit;if(NET.hq&&NET.hq.id!==v.id)NET.helpNow();if(!NET.hq){NET.hq={id:v.id,e:[],c:[]};setTimeout(NET.helpNow,1100);}if(e)NET.hq.e.push(e);if(c)NET.hq.c.push(c);};
+  NET.helpNow=async()=>{const q=NET.hq;if(!q)return;NET.hq=null;await NET.do("nb",{a:"help",id:q.id,e:q.e.slice(0,40),c:q.c.slice(0,25)});};
+  friendBar=()=>{
+    const e=$("friends"),off=!S||!!panel||tool==="edit"||tool==="sandp";e.hidden=off;document.body.style.setProperty("--adm","0px");if(off)return;const l=NET.nb.f,c=l.filter(x=>x.on).length;let h;
+    if(S.frHide)h=`<button class="fold" data-act="frfold" aria-expanded="false">${ICON.nb}<span>Freunde</span>${c?`<i>${c}</i>`:""}</button>`;
+    else{h=l.map(n=>{const w=n.on?`braucht Hilfe: ${n.h} hungrige Tiere, ${n.a} Algen`:"alles gut";return`<button class="fr ${n.on?"sos":""} ${visit&&visit.id===n.id?"on":""}" data-act="visit" data-v="${n.id}" title="${esc(n.name)}, Level ${n.lv}, ${w}" aria-label="${esc(n.name)}, Level ${n.lv}, ${w}"><span class="av">${n.fish?`<img src="${portrait({tank:{fish:[n.fish]}})}" decoding="sync" alt="">`:"<span></span>"}<b>${SHELL}<i>${n.lv}</i></b>${n.live?'<u title="gerade online"></u>':""}</span><em>${esc(n.name)}</em><small>${n.on?"Hilfe!":"Alles gut"}</small></button>`;}).join("");
+      for(let i=l.length;i<FR_MAX;i++)h+=`<button class="fr free" data-act="frnew" title="Freund hinzufügen" aria-label="Freund hinzufügen"><span class="av">+</span><em>Frei</em><small>&nbsp;</small></button>`;
+      h=SEA_L+SEA_R+`<div class="list">${h}</div><button class="fold min" data-act="frfold" aria-expanded="true" title="Leiste einklappen" aria-label="Freundesleiste einklappen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;}
+    e.classList.toggle("shut",!!S.frHide);if(h!==frHtml){const o=e.querySelector(".list"),x=o?o.scrollLeft:0;frHtml=h;e.innerHTML=h;const q=e.querySelector(".list");if(q)q.scrollLeft=x;}
+  };
+  VIEW.nb=()=>{
+    const o=NET.nb.o;if(!o)NET.nbLoad(true);else setTimeout(()=>{const l=[...document.querySelectorAll("#panel img[data-u]")],next=()=>{const e=l.shift();if(!e||!e.isConnected)return;const n=o.find(x=>x.id===e.dataset.u);if(n){e.src=previewTank(n.tank);e.classList.add("ok");}setTimeout(next,20);};next();},30);
+    return["Nachbarn",`<h3 style="margin-top:0">Freund hinzufügen</h3><div class="row nbadd"><input id="nbn" type="text" maxlength="16" placeholder="Nutzername" aria-label="Nutzername" autocapitalize="off" spellcheck="false"><button class="btn" data-act="nbadd">Hinzufügen</button></div><p class="muted">Bis zu 8 Freunde passen in deine Leiste. Hier spielen nur echte Menschen.</p><h3>Andere Spieler</h3>${!o?`<p class="muted">Wird geladen …</p>`:o.length?`<div class="nbs">${o.map(n=>`<button data-act="visit" data-v="${n.id}"><img data-u="${n.id}" alt="Aquarium von ${esc(n.name)}"><b>${esc(n.name)}</b></button>`).join("")}</div><button class="btn alt wide" data-act="nbmix">Andere zeigen</button>`:`<p>Noch ist niemand außer dir da. Lade Freunde ein!</p>`}`];
+  };
+  Object.assign(act,{
+    async visit(id){const r=await NET.do("nb",{a:"visit",id});if(!r)return;visit={id:r.id,name:r.name,tank:r.tank};flakes=[];held=null;panel=null;show();act.tool("hand");visitBox();},
+    nbmix(){NET.nb.o=null;show();},frnew(){if(visit)act.home();act.open("nb");},
+    async nbadd(){const n=$("nbn").value.trim();if(!n)return toast("Trag einen Nutzernamen ein");const r=await NET.do("nb",{a:"add",name:n});if(r){$("nbn").value="";$("nbn").blur();toast(`${r.name} ist jetzt in deiner Leiste`);NET.nbLoad();}},
+    trvisit(){const n=visit&&visit.name;act.home();TR.tab="fr";TR.offer=null;clearDeal();TR.to=n;NET.tr=null;act.open("trade");}
+  });
+  {const f=act.open;act.open=v=>{if(v==="nb")NET.nb.o=null;f(v);};const g=act.home;act.home=()=>{NET.helpNow();g();};}
   {const f=levelParty;levelParty=()=>{const q=S.lvQ;if(!NET.on)return;f();if(q&&!S.lvQ){if(NET.base)NET.base.lvQ=null;NET.op({o:"lv"});}};}
   for(const n of["admin","jump","speed","lvup","realtime","imp","exp","reset","askreset","troffer","trread","traccept","trback","trback2","trcopy"])delete act[n];
   document.addEventListener("input",e=>{const d=e.target.dataset||{},v=e.target.value;if(d.wert)NET.op({o:"wert",f:d.wert,v:intIn(v,999999999)});if(d.name)NET.op({o:"fname",f:d.name,v});if(d.tank)NET.op({o:"tname",i:+d.tank,v});});
@@ -2608,7 +2696,7 @@ if(ONLINE){
   const off=VIEW.trade,load=async()=>{const r=await NET.do("market",{a:"list",sort:NET.sort});if(r){NET.mk=r;if(panel==="trade")show();}},loadT=async()=>{const r=await NET.do("trade",{a:"list"});if(r){NET.tr=r;if(panel==="trade")show();}};
   const mail=()=>NET.mail?`<div class="care"><b>${NET.mail===1?"Ein Paket wartet":NET.mail+" Pakete warten"} auf dich.</b><br><small>In deinen Becken ist kein Platz. Sobald etwas frei ist, zieht das Tier von selbst ein.</small></div>`:"";
   VIEW.trade=()=>{
-    const T=[["buy","Markt"],["day","Tagesangebote"],["sell","Verkaufen"],["fr","Spieler"],["nb","Nachbarn"]];if(TR.tab==="day"){TR.tab="buy";const h=off();TR.tab="day";var day=h[1].slice(h[1].indexOf("</div>")+6);}
+    const T=[["buy","Markt"],["day","Tagesangebote"],["sell","Verkaufen"],["fr","Tauschen"]];if(TR.tab==="nb")TR.tab="fr";if(TR.tab==="day"){TR.tab="buy";const h=off();TR.tab="day";var day=h[1].slice(h[1].indexOf("</div>")+6);}
     let h=`<div class="tabs">${T.map(([k,n])=>`<button class="${TR.tab===k?"on":""}" data-act="trtab" data-v="${k}">${n}</button>`).join("")}</div>`;const all=mineAll();
     if(TR.tab==="day")return["Handel",h+day];
     if(TR.tab==="nb"){const o=off()[1];return["Handel",h+o.slice(o.indexOf("</div>")+6)];}
@@ -2658,7 +2746,7 @@ for(const t of [...S.tanks,...S.nb.map(n=>n.tank)])for(const a of t.algae){a.x=M
 function greet(){
   const away=now()-S.seen;let paid=0;if(away>6*HOUR)selfCare(.4);
   if(away>4*HOUR){
-    let x="";if(away>20*HOUR){const n=S.nb.find(n=>n.id===pick(S.fr))||pick(S.nb);for(const t of S.tanks){growAlgae(t);t.algae.splice(0,3);for(const f of t.fish)setFood(f,foodOf(f)+15);}x=`<p>${esc(n.name)} war zu Besuch und hat ein wenig geholfen.</p>`;}
+    let x="";if(away>20*HOUR){const n=S.nb.find(n=>n.id===pick(S.fr))||pick(S.nb);if(n)for(const t of S.tanks){growAlgae(t);t.algae.splice(0,3);for(const f of t.fish)setFood(f,foodOf(f)+15);}if(n)x=`<p>${esc(n.name)} war zu Besuch und hat ein wenig geholfen.</p>`;}
     paid=settle();const lie=S.tanks.reduce((a,t)=>a+t.drops.reduce((b,c)=>b+c.v,0),0),[h,a]=openWork(),e=S.nests.filter(n=>now()>=n.t).length,sick=S.tanks.reduce((a,t)=>a+t.fish.filter(phaseOf).length,0),dn=S.tanks.flatMap(t=>(t.dead||[]).filter(f=>!f.told));
     dn.forEach(f=>f.told=1);if(dn.length)x+=`<p><b>Gestorben:</b> ${dn.map(f=>esc(f.name)).join(", ")}. Das Wasser war zu lange schlecht.</p>`;if(sick)x+=`<p><b>${sick===1?"Ein Fisch ist":sick+" Fische sind"} krank.</b> Prüf den pH-Wert.</p>`;
     dialog(`<h2>Schön, dass du wieder da bist!</h2>${x}<p><b>${num(paid)} Münzen</b> wurden für dich gesammelt.${lie?` Am Boden liegen noch <b>${num(lie)}</b>.`:""}<br>${h} hungrige Fische, ${a} Algen${e?`, <b>${e===1?"ein Ei ist":e+" Eier sind"} bereit</b>`:""}.</p><button class="btn" data-act="close">Zum Aquarium</button>`);}

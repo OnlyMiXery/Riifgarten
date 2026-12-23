@@ -19,7 +19,7 @@ if (/^(libsql|https|turso):\/\//.test(E.TURSO_TOKEN || "") && !/:\/\//.test(E.TU
 if (E.TURSO_URL && !/:\/\//.test(E.TURSO_URL) && /^[\w.-]+\.turso\.io\/?$/.test(E.TURSO_URL)) E.TURSO_URL = "libsql://" + E.TURSO_URL;
 const PROD = !!(E.RENDER || E.NODE_ENV === "production"), PORT = +E.PORT || 3000, here = f => new URL(f, import.meta.url);
 if (PROD && !(E.TURSO_URL && E.TURSO_TOKEN)) stopp(`${[!E.TURSO_URL && "TURSO_URL", !E.TURSO_TOKEN && "TURSO_TOKEN"].filter(Boolean).join(" und ")} ist leer. Trag den Wert bei Render unter Environment ein.`);
-const scrypt = promisify(scryptCb), DAY = 864e5, SESS = 30 * DAY, LIST_MAX = 3, OFFER_MAX = 5, MIN_LV = 3, PRICE_MAX = 5_000_000, OFFER_DAYS = 7;
+const scrypt = promisify(scryptCb), DAY = 864e5, SESS = 30 * DAY, LIST_MAX = 3, OFFER_MAX = 5, MIN_LV = 2, PRICE_MAX = 5_000_000, OFFER_DAYS = 7;
 const html = readFileSync(seite("index.html"), "utf8").replace(/\r\n/g, "\n"), game = loadGame(html, readFileSync(here("./rules.js"), "utf8")), SPECIES = new Set(game.species());
 const db = await (async () => {
   for (let i = 1; ; i++) try { return await openDb({ url: E.TURSO_URL, token: E.TURSO_TOKEN, file: E.DB_FILE || new URL("./riffgarten.db", import.meta.url).pathname }); }
@@ -130,6 +130,12 @@ const OPEN = {
   }
 };
 const isAdmin = u => !!adminName && u.name.toLowerCase() === adminName;
+/* Kurzinfo über andere Spieler, 40 Sekunden zwischengespeichert */
+const infos = new Map(); setInterval(() => { const n = T(); for (const [k, v] of infos) if (n - v.t > 4e4) infos.delete(k); }, 2e4).unref();
+async function info(i, fresh) {
+  const m = infos.get(i); if (m && !fresh && T() - m.t < 4e4) return m.x; const on = users.has(i);
+  const x = await lock([i], async () => { let u; try { u = await player(i); } catch { return null; } if (u.ban) return null; const r = game.peek(glue(u.keys)), seen = JSON.parse(u.keys.seen || "0"); if (!on && !u.dirty) users.delete(i); return { name: u.name, ...r, live: T() - seen < 9e4 }; }); infos.set(i, { t: T(), x }); return x;
+}
 const listRow = q => ({ id: q.id, seller: q.name, price: q.price, fish: JSON.parse(q.fish) });
 const AUTH = {
   sync: (b, c) => lock([c.uid], async () => { const u = await player(c.uid); ready(u); if (!Array.isArray(b.ops) || b.ops.length > 60) throw new Bad("Ungültige Anfrage"); const { rep } = await step(u, b, b.ops); if (b.hello) { rep.name = u.name; rep.role = isAdmin(u) ? "admin" : ""; if (rep.role) rep.reg = reg; } return [u, rep]; }),
@@ -156,6 +162,31 @@ const AUTH = {
       const u = await player(c.uid); ready(u); const t = await db.one("SELECT t.*,x.name an,x.ban FROM trades t JOIN users x ON x.id=t.a WHERE t.id=? AND t.b=?", [tid, c.uid]); if (!t || t.ban) throw new Bad("Das Angebot gibt es nicht mehr"); const pay = num(b.c, PRICE_MAX); if (pay < t.wc) throw new Bad(`${t.an} möchte ${t.wc} Münzen`); const keys = game.species();
       const { rep } = await step(u, b, null, () => { if (game.level() < MIN_LV) return { err: `Tauschen geht ab Level ${MIN_LV}` }; const g = game.give(b.mine, pay); if (g.err) return g; if (t.ws && !g.fish.some(f => f.sp === t.ws)) return { err: `${t.an} möchte: ${game.nameOf(t.ws)}` }; if (g.fish.some(f => t.mask[keys.indexOf(f.sp)] !== "1")) return { err: `${t.an} hat diese Art noch nicht freigeschaltet` }; const h = game.get(JSON.parse(t.give), t.gc); if (h.err) return h; const k = game.keeps(); if (k) return k; game.xp(); game.say("Tausch geglückt!"); return { json: JSON.stringify([...g.fish]) }; }, r => [["DELETE FROM trades WHERE id=?", [tid], true], mailS(t.a, { f: JSON.parse(r.json), c: pay, x: 1, t: `${u.name} hat deinen Tausch angenommen` }), logS("tausch", c.uid, { tid, mit: t.a, gegeben: JSON.parse(r.json).map(f => f.id), pay, bekommen: JSON.parse(t.give).map(f => f.id), gc: t.gc })]); return [u, rep];
     });
+    throw new Bad("Ungültige Anfrage");
+  },
+  /* Echte Nachbarn: ansehen, in die Leiste holen, helfen */
+  async nb(b, c) {
+    const uidOk = v => { if (typeof v !== "string" || !/^[0-9a-f]{16}$/.test(v)) throw new Bad("Ungültige Anfrage"); return v; };
+    if (b.a === "list") {
+      const me = await lock([c.uid], () => player(c.uid)); ready(me); const f = [];
+      for (const i of JSON.parse(me.keys.fr || "[]").slice(0, 8)) { const x = await info(i); if (x) f.push({ id: i, name: x.name, lv: x.lv, h: x.h, a: x.a, on: x.on, fish: x.fish, live: x.live }); }
+      if (!b.o) return { f }; if (!brake("nl" + c.uid, 20, 6e4)) slow();
+      const l = await db.all("SELECT id FROM users WHERE ban=0 AND id<>? ORDER BY RANDOM() LIMIT 6", [c.uid]), o = []; for (const { id: i } of l) { const x = await info(i); if (x) o.push({ id: i, name: x.name, tank: x.tank }); } return { f, o };
+    }
+    if (b.a === "visit") { if (!brake("nv" + c.uid, 40, 6e4)) slow(); const i = uidOk(b.id), x = await info(i, true); if (!x) throw new Bad("Diesen Spieler gibt es nicht mehr"); return { id: i, name: x.name, tank: x.tank }; }
+    if (b.a === "add" || b.a === "del") {
+      if (!brake("na" + c.uid, 40, 36e5)) slow(); let t = null; if (b.a === "add") { t = b.id ? await db.one("SELECT id,name FROM users WHERE id=? AND ban=0", [uidOk(b.id)]) : await db.one("SELECT id,name FROM users WHERE lname=? AND ban=0", [String(b.name || "").toLowerCase().slice(0, 32)]); if (!t) throw new Bad("Diesen Spieler gibt es nicht"); if (t.id === c.uid) throw new Bad("Das bist du selbst"); }
+      const i = t ? t.id : uidOk(b.id), rep = await lock([c.uid], async () => { const u = await player(c.uid); ready(u); return render(u, (await step(u, b, null, () => game.friend(i, b.a === "add"))).rep); }); return { name: t ? t.name : "", sync: JSON.parse(rep) };
+    }
+    if (b.a === "help") {
+      const i = uidOk(b.id); if (i === c.uid || !Array.isArray(b.e) || !Array.isArray(b.c) || b.e.length > 40 || b.c.length > 25) throw new Bad("Ungültige Anfrage");
+      return lock([c.uid, i], async () => {
+        const u = await player(c.uid); ready(u); let t; try { t = await player(i); ready(t); } catch { throw new Bad("Diesen Spieler gibt es nicht mehr"); }
+        /* nur Futter zählt, das der Helfer wirklich gestreut hat */
+        const pool = {}; for (const q of JSON.parse(u.keys.fl || "[]")) pool[q[0]] = (pool[q[0]] || 0) + 1; const e = b.e.filter(q => Array.isArray(q) && pool[q[1]] > 0 && pool[q[1]]-- > 0);
+        const h = game.help(glue(t.keys), e, b.c, u.name); if (h.keys) { put(t, h.keys); infos.delete(i); } const { rep } = await step(u, b, null, () => game.thanks(h.used, h.n, h.all, i, t.name)); return [u, rep];
+      });
+    }
     throw new Bad("Ungültige Anfrage");
   },
   async report(b, c) { if (!brake("rp" + c.uid, 10, DAY)) slow(); const t = await db.one("SELECT id FROM users WHERE lname=?", [String(b.name || "").toLowerCase().slice(0, 32)]); if (!t || t.id === c.uid) throw new Bad("Diesen Spieler gibt es nicht"); await db.tx([["INSERT INTO reports(id,target,by_uid,created) VALUES(?,?,?,?) ON CONFLICT DO NOTHING", [id(), t.id, c.uid, T()]]]); return { ok: 1 }; },
