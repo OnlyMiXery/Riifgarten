@@ -33,7 +33,7 @@ const id = () => randomBytes(8).toString("hex"), sha = s => createHash("sha256")
 /* ---------- Seiten: einmal vorbereiten, mit strenger Inhaltsrichtlinie ---------- */
 const app = existsSync(here("./app.mjs")) ? await import("./app.mjs") : (console.error("Hinweis: app.mjs fehlt bei GitHub. Das Spiel läuft, aber ohne App-Knopf."), { ASSETS: {}, HEADTAGS: "" });
 const page = html.replace('<html lang="de">', '<html lang="de" data-online="1">').replace("</title>", "</title>" + app.HEADTAGS), script = page.match(/<script>([\s\S]*)<\/script>/)[1];
-const CSP = `default-src 'none';script-src 'sha256-${createHash("sha256").update(script).digest("base64")}';style-src 'unsafe-inline';img-src 'self' data: blob:;connect-src 'self';manifest-src 'self';worker-src 'self';base-uri 'none';form-action 'self';frame-ancestors 'none';object-src 'none'`;
+const CSP = `default-src 'none';script-src 'sha256-${createHash("sha256").update(script).digest("base64")}';style-src 'unsafe-inline';img-src 'self' data: blob:;font-src data:;connect-src 'self';manifest-src 'self';worker-src 'self';base-uri 'none';form-action 'self';frame-ancestors 'none';object-src 'none'`;
 const PLAIN = "default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none';frame-ancestors 'none'";
 const mk = (t, csp) => { const b = Buffer.from(t); return { b, z: gzipSync(b, { level: 9 }), tag: `"${sha(b).slice(0, 24)}"`, csp }; };
 const PAGES = { "/": mk(page, CSP), "/impressum": mk(readFileSync(seite("impressum.html"), "utf8"), PLAIN), "/datenschutz": mk(readFileSync(seite("datenschutz.html"), "utf8"), PLAIN) };
