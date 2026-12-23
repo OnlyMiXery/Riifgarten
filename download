@@ -1,0 +1,4 @@
+riffgarten.db*
+sicherung-*.json
+.env
+node_modules/

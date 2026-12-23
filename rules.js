@@ -1,0 +1,82 @@
+/* Läuft zusammen mit dem Spielcode im Server. Nur was hier steht, darf ein Spieler auslösen. */
+const EV=[];
+toast=m=>{EV.push(["t",String(m)]);};dialog=h=>{EV.push(["d",h]);};
+show=bars=hud=decoBar=visitBox=friendBar=foods=sandBar=()=>{};snd=()=>{};pop=()=>{};save=()=>{};adminBar=()=>{};
+thumb=(f,c="")=>`<canvas class="${esc(c)}" data-fj="${esc(JSON.stringify({sp:f.sp,id:f.id,a:f.a,b:f.b,c:f.c,pat:f.pat,mut:f.mut,born:f.born||0}))}"></canvas>`;
+act.close=()=>{EV.push(["c"]);};act.tool=act.open=act.shut=act.home=()=>{};
+/* Kataloge ohne geerbte Schlüssel wie "constructor" */
+for(const o of[SP,DECO,BG,SAND,LIGHT,FOOD,MED,MUT,XP,WALL])Object.setPrototypeOf(o,null);
+const has=(o,k)=>typeof k==="string"&&Object.prototype.hasOwnProperty.call(o,k),ID=v=>typeof v==="string"&&/^\w{4,16}$/.test(v);
+const TYPES={sp:v=>has(SP,v),deco:v=>has(DECO,v),bg:v=>has(BG,v),light:v=>has(LIGHT,v),sand:v=>has(SAND,v),food:v=>has(FOOD,v),med:v=>has(MED,v),id:ID,none:v=>v===undefined||v===null,tank:v=>Number.isInteger(v)&&v>=0&&v<S.tanks.length,idx:v=>/^\d{1,2}$/.test(String(v)),move:v=>typeof v==="string"&&/^\w{4,16}:\d$/.test(v)};
+const ACTS={buyFish:"sp",buyDeco:"deco",place:"deco",bg:"bg",light:"light",sand:"sand",sandall:"sand",buyTank:"none",sel:"id",breed:"none",hatch:"id",sell:"id",move:"move",fsel:"food",buyFood:"food",buyMed:"med",ph:"med",bury:"id",mute:"none",frfold:"none",tank:"tank",mkbuy:"idx"};
+const QUIET=new Set(["sel","move","bg","light","sandall","tank","fsel","mute","frfold","ph"]);
+const BADW=/(hitler|nazi|heil|fotze|hure|nutte|wichs|fick|schlampe|neger|nigg|kanak|missgeburt|bastard|arschl|schwuchtel|spast|behindert|fuck|cunt|bitch|rape|porn|penis|vagina|muschi|titten|1488)/i;
+const flat=s=>s.toLowerCase().replace(/0/g,"o").replace(/[1!|]/g,"i").replace(/3/g,"e").replace(/4|@/g,"a").replace(/5|\$/g,"s").replace(/7/g,"t").replace(/[^a-zäöüß]/g,"");
+const rude=s=>BADW.test(s)||BADW.test(flat(s));
+const label=(v,n,d)=>{const s=String(v??"").normalize("NFC").replace(/[^\p{L}\p{N} _.!?'\-]/gu,"").replace(/\s+/g," ").trim().slice(0,n);return s&&!rude(s)?s:d;};
+const nbOf=n=>{if(!ID(n))return null;return S.nb.find(x=>x.id===n)||null;};
+const OPS={
+  act(o){if(!has(ACTS,o.n)||!TYPES[ACTS[o.n]](o.v))return false;const n=EV.length;act[o.n](o.n==="tank"?+o.v:o.v);if(QUIET.has(o.n))EV.length=n;},
+  drop(o){if(!has(FOOD,o.k)||!(S.food[o.k]>0))return false;S.food[o.k]--;S.fl=S.fl||[];S.fl.push([o.k,now(),o.n?1:0]);if(S.fl.length>60)S.fl.shift();},
+  eat(o){
+    if(!has(FOOD,o.k)||!ID(o.f))return false;const i=(S.fl||[]).findIndex(q=>q[0]===o.k);if(i<0)return false;let f;
+    if(o.n!==undefined){visit=nbOf(o.n);if(!visit)return false;f=visit.tank.fish.find(f=>f.id===o.f);}else f=findFish(o.f)[0];
+    if(!f||!wants(f,o.k)){visit=null;return false;}S.fl.splice(i,1);eat(f,{x:0,y:0},o.k);visit=null;
+  },
+  clean(o){
+    if(!ID(o.a))return false;if(o.n!==undefined){visit=nbOf(o.n);if(!visit)return false;}
+    const t=visit?visit.tank:S.tanks.find(t=>t.algae.some(a=>a.id===o.a)),i=t?t.algae.findIndex(a=>a.id===o.a):-1;if(i<0){visit=null;return false;}
+    t.algae.splice(i,1);if(visit)helped(CFG.payHelp,0,0);else{S.coins+=CFG.payClean;gain("clean");hit("clean");careCheck();}visit=null;
+  },
+  take(o){if(!Array.isArray(o.ids)||o.ids.length>60)return false;for(const id of o.ids)for(const t of S.tanks){const i=(t.drops||[]).findIndex(c=>c.id===id);if(i>=0){S.coins+=t.drops[i].v;t.drops.splice(i,1);gain("coin");break;}}},
+  box(o){const[f,t]=ID(o.f)?findFish(o.f):[];if(!f||isBaby(f))return false;if(o.in===true)intoBox(f,t);else outOfBox(f,t);},
+  deco(o){const t=S.tanks.find(t=>t.id===o.t);if(!t||!Array.isArray(o.d)||o.d.length>400)return false;for(const q of o.d){if(!Array.isArray(q))continue;const d=t.deco.find(d=>d.id===q[0]);if(!d||![q[1],q[2],q[3]].every(Number.isFinite))continue;d.x=clamp(q[1],60,1540);d.y=clamp(q[2],725,890);d.s=clamp(q[3],.5,1.9);d.flip=!!q[4];}},
+  dstore(o){const t=S.tanks.find(t=>t.id===o.t),i=t?t.deco.findIndex(d=>d.id===o.id):-1;if(i<0)return false;const d=t.deco.splice(i,1)[0];S.store[d.k]=(S.store[d.k]||0)+1;},
+  sand(o){const t=S.tanks.find(t=>t.id===o.t);if(!t||typeof o.sp!=="string"||(o.sp&&o.sp.length!==GW*GH))return false;for(let i=0;i<o.sp.length;i++){const c=o.sp.charCodeAt(i)-48;if(c<0||c>SK.length||(c&&!S.sands[SK[c-1]]))return false;}if((t.sp||"")===o.sp)return;if(o.sp)t.sp=o.sp;else delete t.sp;GRID.delete(t);gain("sand");},
+  fname(o){const[f]=ID(o.f)?findFish(o.f):[];if(!f)return false;f.name=label(o.v,16,"Fisch");},
+  tname(o){if(!TYPES.tank(o.i))return false;S.tanks[o.i].name=label(o.v,18,"Becken");},
+  wert(o){const[f]=ID(o.f)?findFish(o.f):[];if(!f)return false;f.wert=intIn(o.v,999999999);},
+  fr(o){const n=nbOf(o.id);if(!n)return false;S.fr=S.fr.filter(x=>x!==n.id);if(o.on&&S.fr.length<FR_MAX)S.fr.push(n.id);},
+  lv(){S.lvQ=null;},
+  npc(o){const L=l=>Array.isArray(l)?[...new Set(l.filter(ID))].slice(0,3):[],i=S.nb.findIndex(n=>n.id===o.n);if(i<0)return false;TR={tab:"nb",who:i,mine:L(o.mine),his:L(o.his),plus:intIn(o.plus),want:intIn(o.want),wish:"",price:{}};const d=deal();if(!d||!d.ok){if(d)toast(dealTxt(d));return false;}act.trgo();}
+};
+function begin(json){S=JSON.parse(json);S.off=0;visit=null;held=null;panel=null;tool="hand";flakes=[];run.clear();EV.length=0;TR={tab:"buy",who:null,mine:[],his:[],plus:0,want:0,wish:"",price:{}};}
+function clock(){
+  const away=now()-S.seen;if(away<0)S.seen=now();lastEarn=Date.now();
+  if(away>GAP){greet();lastEarn=Date.now();}else earn();
+  for(const t of[...S.tanks,...S.nb.map(n=>n.tank)]){growAlgae(t);if(t.algae.length>CFG.algaeMax)t.algae.length=CFG.algaeMax;}
+  for(const t of S.tanks)for(const f of t.dead||[])if(!f.told){f.told=1;toast(`${f.name} ist am schlechten Wasser gestorben`);}
+  if(S.fl){const old=S.fl.filter(q=>now()-q[1]>32000);if(old.length){const w=old.filter(q=>!q[2]).reduce((a,q)=>a+FOOD[q[0]].w,0),k=S.tanks[S.cur];if(w)setPh(k,-CFG.phWaste*w*(k.fish.some(f=>SP[f.sp].bot&&SP[f.sp].bot.waste)?.25:1));S.fl=S.fl.filter(q=>now()-q[1]<=32000);}}
+  if(!S.tanks.some(t=>t.fish.length)&&!S.nests.length&&S.coins<50)S.coins=50;
+  stockMarket();S.seen=now();
+}
+/* Letzte Prüfung: unmögliche Werte werden nie gespeichert */
+function sane(){
+  const N=v=>Number.isSafeInteger(v)&&v>=0;if(!N(S.coins)||!Number.isFinite(S.xp)||S.xp<0||!valid(S))return false;
+  for(const k in S.food)if(!N(S.food[k]))return false;for(const k in S.med)if(!N(S.med[k]))return false;for(const k in S.store)if(!has(DECO,k)||!N(S.store[k]))return false;
+  if(S.tanks.length>4)return false;const ids=new Set();for(const t of S.tanks)for(const f of t.fish){if(ids.has(f.id))return false;ids.add(f.id);}return true;
+}
+const err=m=>({err:m});
+globalThis.__game={
+  create(){S=null;S=newGame();S.dropV=1;stockUp(S);fillNb();ready();S.off=0;stockMarket();return JSON.stringify(S);},
+  /* fn arbeitet auf S; Rückgabe: neuer Stand oder Fehler. Der alte Stand bleibt bei Fehlern unberührt */
+  run(json,ops,fn){
+    begin(json);clock();let r=null;
+    try{if(ops)for(const o of ops){visit=null;if(!o||typeof o!=="object"||!has(OPS,o.o))continue;OPS[o.o](o);visit=null;}if(fn)r=fn();}catch(e){visit=null;return{err:"Das geht gerade nicht",bug:String(e&&e.stack||e)};}
+    if(r&&r.err)return{err:r.err};if(!sane())return{err:"Das geht gerade nicht"};
+    const out={};for(const k of Object.keys(S))if(k!=="off"&&S[k]!==undefined)out[k]=JSON.stringify(S[k]);return{keys:out,ev:EV.slice(0,12),r};
+  },
+  /* Für Markt und Tausch */
+  give(ids,coins){
+    const l=[...new Set((Array.isArray(ids)?ids:[]).filter(ID))];if(l.length>3)return err("Höchstens 3 Tiere auf einmal");const f=l.map(id=>findFish(id));if(f.some(q=>!q[0]))return err("Dieses Tier ist nicht mehr da");
+    for(const[a,t]of f){const no=canGo(a,t);if(no)return err(`${a.name} ist ${no}`);}const c=intIn(coins);if(c>S.coins)return err("So viele Münzen hast du nicht");
+    const out=f.map(q=>slim(q[0]));f.forEach(q=>takeFish(q[0]));S.coins-=c;return{fish:out,coins:c};
+  },
+  get(list,coins,check=true){
+    const f=(list||[]).map(cleanFish);if(f.includes(null))return err("Dieses Tier ist ungültig");if(check&&f.some(x=>!unlocked(x.sp)))return err("Diese Art hast du noch nicht freigeschaltet");
+    if(f.some(x=>findFish(x.id)[0]))return err("Dieses Tier hast du schon");if(!roomFor(f))return err("In deinen Becken ist kein Platz");f.forEach(x=>placeFish(x));S.coins+=intIn(coins);return{ok:1};
+  },
+  keeps(){return S.tanks.some(t=>t.fish.length)?null:err("Ein Tier musst du behalten");},
+  xp(){gain("trade");},say(m){toast(m);},level:()=>level(),coins:()=>S.coins,mask:()=>KS.map(k=>unlocked(k)?"1":"0").join(""),species:()=>KS.slice(),hasSp:k=>has(SP,k),nameOf:k=>SP[k].n,can:k=>unlocked(k),
+  rude:s=>rude(s),welcome(){EV.length=0;WELCOME();return EV[0][1];}
+};

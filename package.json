@@ -1,0 +1,9 @@
+{
+  "name": "riffgarten-online",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Riffgarten: Aquarium-Spiel mit Konten, Markt und Tausch",
+  "scripts": { "start": "node server.mjs", "test": "node test.mjs", "backup": "node backup.mjs" },
+  "engines": { "node": ">=22.13.0" }
+}
