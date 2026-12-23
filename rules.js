@@ -7,9 +7,9 @@ act.close=()=>{EV.push(["c"]);};act.tool=act.open=act.shut=act.home=()=>{};
 /* Kataloge ohne geerbte Schlüssel wie "constructor" */
 for(const o of[SP,DECO,BG,SAND,LIGHT,FOOD,MED,MUT,XP,WALL])Object.setPrototypeOf(o,null);
 const has=(o,k)=>typeof k==="string"&&Object.prototype.hasOwnProperty.call(o,k),ID=v=>typeof v==="string"&&/^\w{4,16}$/.test(v);
-const TYPES={sp:v=>has(SP,v),deco:v=>has(DECO,v),bg:v=>has(BG,v),light:v=>has(LIGHT,v),sand:v=>has(SAND,v),food:v=>has(FOOD,v),med:v=>has(MED,v),id:ID,none:v=>v===undefined||v===null,tank:v=>Number.isInteger(v)&&v>=0&&v<S.tanks.length,idx:v=>/^\d{1,2}$/.test(String(v)),move:v=>typeof v==="string"&&/^\w{4,16}:\d$/.test(v)};
-const ACTS={buyFish:"sp",buyDeco:"deco",place:"deco",bg:"bg",light:"light",sand:"sand",sandall:"sand",buyTank:"none",sel:"id",breed:"none",hatch:"id",sell:"id",move:"move",fsel:"food",buyFood:"food",buyMed:"med",ph:"med",bury:"id",mute:"none",frfold:"none",tank:"tank",mkbuy:"idx"};
-const QUIET=new Set(["sel","move","bg","light","sandall","tank","fsel","mute","frfold","ph"]);
+const TYPES={sp:v=>has(SP,v),deco:v=>has(DECO,v),bg:v=>has(BG,v),light:v=>has(LIGHT,v),sand:v=>has(SAND,v),food:v=>has(FOOD,v),med:v=>has(MED,v),fest:v=>{const f=festNow();return!!f&&typeof v==="string"&&(v===FEST[f.k].f||has(FEST[f.k].l,v));},erf:v=>has(ERF,v),id:ID,none:v=>v===undefined||v===null,tank:v=>Number.isInteger(v)&&v>=0&&v<S.tanks.length,idx:v=>/^\d{1,2}$/.test(String(v)),move:v=>typeof v==="string"&&/^\w{4,16}:\d$/.test(v)};
+const ACTS={buyFish:"sp",buyDeco:"deco",place:"deco",bg:"bg",light:"light",sand:"sand",sandall:"sand",buyTank:"none",sel:"id",breed:"none",hatch:"id",sell:"id",move:"move",fsel:"food",buyFood:"food",buyMed:"med",ph:"med",bury:"id",mute:"none",frfold:"none",tank:"tank",mkbuy:"idx",festbuy:"fest",erf:"erf",guest:"none",urlaub:"none",gbseen:"none"};
+const QUIET=new Set(["sel","move","bg","light","sandall","tank","fsel","mute","frfold","ph","gbseen"]);
 const BADW=/(hitler|nazi|heil|fotze|hure|nutte|wichs|fick|schlampe|neger|nigg|kanak|missgeburt|bastard|arschl|schwuchtel|spast|behindert|fuck|cunt|bitch|rape|porn|penis|vagina|muschi|titten|1488)/i;
 const flat=s=>s.toLowerCase().replace(/0/g,"o").replace(/[1!|]/g,"i").replace(/3/g,"e").replace(/4|@/g,"a").replace(/5|\$/g,"s").replace(/7/g,"t").replace(/[^a-zäöüß]/g,"");
 const rude=s=>BADW.test(s)||BADW.test(flat(s));
@@ -41,7 +41,7 @@ const OPS={
   wert(o){const[f]=ID(o.f)?findFish(o.f):[];if(!f)return false;f.wert=intIn(o.v,999999999);},
   lv(){S.lvQ=null;}
 };
-function begin(json){S=JSON.parse(json);S.off=0;visit=null;held=null;panel=null;tool="hand";flakes=[];run.clear();EV.length=0;TR={tab:"buy",who:null,mine:[],his:[],plus:0,want:0,wish:"",price:{}};}
+function begin(json){S=JSON.parse(json);S.off=0;if(S.ur)thaw();visit=null;held=null;panel=null;tool="hand";flakes=[];run.clear();EV.length=0;TR={tab:"buy",who:null,mine:[],his:[],plus:0,want:0,wish:"",price:{}};}
 function clock(){
   /* Computer-Nachbarn gibt es online nicht mehr, neue Zeiten übernehmen */
   if(S.nb.length)S.nb=[];S.fr=(S.fr||[]).filter(x=>/^[0-9a-f]{16}$/.test(x)).slice(0,FR_MAX);newTimes();
@@ -54,6 +54,8 @@ function clock(){
   for(const t of S.tanks)for(const f of t.dead||[])if(!f.told){f.told=1;toast(`${f.name} ist am schlechten Wasser gestorben`);}
   if(S.fl){const old=S.fl.filter(q=>now()-q[1]>32000);if(old.length){const w=old.filter(q=>!q[2]).reduce((a,q)=>a+FOOD[q[0]].w,0),k=S.tanks[S.cur];if(w)setPh(k,-CFG.phWaste*w*(k.fish.some(f=>SP[f.sp].bot&&SP[f.sp].bot.waste)?.25:1));S.fl=S.fl.filter(q=>now()-q[1]<=32000);}}
   if(!S.tanks.some(t=>t.fish.length)&&!S.nests.length&&S.coins<50)S.coins=50;
+  /* Tagesaufgaben, Gäste und Feste */
+  daily();guestInit();xmas();if(Array.isArray(S.gv)&&S.gv.length)toast(`Neues Geschenk von ${S.gv.slice(0,3).join(", ")}! Schau im Menü unter Geschenke.`);delete S.gv;
   stockMarket();S.seen=now();
 }
 /* Letzte Prüfung: unmögliche Werte werden nie gespeichert */
@@ -68,7 +70,7 @@ globalThis.__game={
   /* fn arbeitet auf S; Rückgabe: neuer Stand oder Fehler. Der alte Stand bleibt bei Fehlern unberührt */
   run(json,ops,fn){
     begin(json);clock();let r=null;
-    try{if(ops)for(const o of ops){visit=null;if(!o||typeof o!=="object"||!has(OPS,o.o))continue;OPS[o.o](o);visit=null;}if(fn)r=fn();}catch(e){visit=null;return{err:"Das geht gerade nicht",bug:String(e&&e.stack||e)};}
+    try{if(ops)for(const o of ops){visit=null;if(!o||typeof o!=="object"||!has(OPS,o.o)||S.ur&&!(o.o==="act"&&(o.n==="urlaub"||o.n==="mute")))continue;OPS[o.o](o);visit=null;}if(fn)r=fn();}catch(e){visit=null;return{err:"Das geht gerade nicht",bug:String(e&&e.stack||e)};}
     if(r&&r.err)return{err:r.err};if(!sane())return{err:"Das geht gerade nicht"};
     const out={};for(const k of Object.keys(S))if(k!=="off"&&S[k]!==undefined)out[k]=JSON.stringify(S[k]);return{keys:out,ev:EV.slice(0,12),r};
   },
@@ -85,7 +87,7 @@ globalThis.__game={
     const F=f=>({id:f.id,sp:f.sp,name:f.name,a:f.a,b:f.b,c:f.c,pat:f.pat,mut:f.mut,born:f.born,food:f.food,ft:f.ft,ill:f.ill||0,baby:f.baby,wert:f.wert,par:f.par});
     return{lv:level(),h,a,on:h>0||a>=4,fish:top?F(top):null,tank:{id:t.id,name:t.name,bg:t.bg,sand:t.sand,light:t.light,sp:t.sp,sh:t.sh,ph:t.ph,box:t.box||[],fish:t.fish.map(F),deco:t.deco,algae:t.algae}};},
   /* Hilfe im Becken eines anderen: e = [[Tier, Futter]], c = [Algen] */
-  help(json,e,c,by){begin(json);if(S.nb.length)S.nb=[];newTimes();S.tanks.forEach(growAlgae);const t=S.tanks[S.cur],used=[];let n=0;
+  help(json,e,c,by){begin(json);if(S.ur)return{used:[],n:0,all:false,keys:null};if(S.nb.length)S.nb=[];newTimes();S.tanks.forEach(growAlgae);const t=S.tanks[S.cur],used=[];let n=0;
     for(const q of e){if(!Array.isArray(q)||!ID(q[0])||!has(FOOD,q[1]))continue;const f=t.fish.find(f=>f.id===q[0]);if(!f||!wants(f,q[1]))continue;digest(f,q[1]);used.push(q[1]);}
     for(const a of c){const i=ID(a)?t.algae.findIndex(x=>x.id===a):-1;if(i>=0){t.algae.splice(i,1);n++;}}
     if(!used.length&&!n)return{used,n,all:false,keys:null};
@@ -97,6 +99,11 @@ globalThis.__game={
     S.hv=S.hv&&typeof S.hv==="object"?S.hv:{};const h=S.hv[tid]||{l:0,n:0};if(all&&now()-h.l>20*HOUR){h.l=now();h.n++;gain("helpAll");S.hv[tid]=h;const ks=Object.keys(S.hv);if(ks.length>40)delete S.hv[ks.sort((a,b)=>S.hv[a].l-S.hv[b].l)[0]];
       if(h.n%3===0){const k=giftDeco();S.store[k]=(S.store[k]||0)+1;toast(`Geschenk von ${name}: ${DECO[k].n}. Liegt im Shop unter Deko.`);}else toast(`Becken von ${name} ist komplett versorgt! Noch ${3-h.n%3} Mal bis zum Geschenk`);}
     return{ok:1};},
+  /* Geschenk verschicken: einmal am Tag je Freund, Deko kommt aus dem eigenen Lager */
+  send(id,k){if(!S.fr.includes(id))return err("Geschenke gehen nur an Freunde");if(!S.gs||S.gs.d!==today())S.gs={d:today(),l:[]};if(S.gs.l.includes(id))return err("Heute hast du diesem Freund schon etwas geschickt");if(k!=="futter"){if(!has(DECO,k)||/^pokal/.test(k)||!(S.store[k]>0))return err("Das liegt nicht in deinem Lager");S.store[k]--;}S.gs.l.push(id);gain("gift");return{ok:1};},
+  recv(json,by,g,k){begin(json);if(k==="futter")S.food.fein=(S.food.fein||0)+10;else S.store[k]=(S.store[k]||0)+1;S.gb=[{n:by,g,k,t:now()},...(Array.isArray(S.gb)?S.gb:[])].slice(0,30);S.gn=Math.min(99,(S.gn||0)+1);S.gv=[...new Set([...(Array.isArray(S.gv)?S.gv:[]),by])].slice(-10);if(!sane())return null;const out={};for(const q of Object.keys(S))if(q!=="off"&&S[q]!==undefined)out[q]=JSON.stringify(S[q]);return out;},
+  isGift:k=>k==="futter"||has(DECO,k)&&!/^pokal/.test(k),greets:()=>GRUSS.length,
+  prize(k){if(has(DECO,k))S.store[k]=(S.store[k]||0)+1;},
   friend(id,on){S.fr=S.fr.filter(x=>x!==id);if(on){if(S.fr.length>=FR_MAX)return err("Deine Freundesliste ist voll (8 Plätze)");S.fr.push(id);}return{ok:1};},
   /* Für Markt und Tausch */
   give(ids,coins){

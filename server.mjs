@@ -78,7 +78,7 @@ let flushing = false; setInterval(async () => { if (flushing) return; flushing =
 /* Post: Geld aus Verkäufen und Tiere aus Tauschen. Wird erst gelöscht, wenn es angekommen ist */
 async function collect(u, force) {
   if (!force && T() - u.mailAt < 15000) return []; u.mailAt = T(); const l = await db.all("SELECT id,body FROM mail WHERE uid=? ORDER BY created LIMIT 25", [u.id]); let ev = [], left = 0;
-  for (const m of l) { const b = JSON.parse(m.body), r = game.run(glue(u.keys), null, () => { const g = game.get(b.f, b.c, false); if (g.err) return g; if (b.x) game.xp(); if (b.t) game.say(b.t); return g; }); if (r.err) { left++; continue; } await commit(u, r.keys, [["DELETE FROM mail WHERE id=?", [m.id], true]]); put(u, r.keys); u.dirty = false; ev.push(...r.ev); }
+  for (const m of l) { const b = JSON.parse(m.body), r = game.run(glue(u.keys), null, () => { const g = game.get(b.f, b.c, false); if (g.err) return g; if (b.x) game.xp(); if (b.d) game.prize(b.d); if (b.t) game.say(b.t); return g; }); if (r.err) { left++; continue; } await commit(u, r.keys, [["DELETE FROM mail WHERE id=?", [m.id], true]]); put(u, r.keys); u.dirty = false; ev.push(...r.ev); }
   u.mail = left; return ev;
 }
 const reply = (u, b, ev, before, patch) => { const base = { ver: u.epoch + ":" + u.rev, now: T(), ev, mail: u.mail }; if (b.ver !== before) return { ...base, full: "\u0001" }; const p = [], del = []; for (const k in patch) patch[k] ? p.push(k) : del.push(k); return { ...base, p, del }; };
@@ -197,23 +197,48 @@ const AUTH = {
     }
     throw new Bad("Ungültige Anfrage");
   },
+  /* Geschenk an einen Freund: beide Stände werden zusammen gespeichert */
+  async gift(b, c) {
+    if (!brake("gi" + c.uid, 20, 36e5)) slow(); const i = okId(b.id), g = num(b.g, game.greets() - 1), k = b.k; if (i === c.uid || typeof k !== "string" || !game.isGift(k)) throw new Bad("Ungültige Anfrage");
+    return lock([c.uid, i], async () => {
+      const u = await player(c.uid); ready(u); let t; try { t = await player(i); ready(t); } catch { throw new Bad("Diesen Spieler gibt es nicht mehr"); }
+      const keys = game.recv(glue(t.keys), u.name, g, k); if (!keys) throw new Bad("Das geht gerade nicht");
+      let rep; try { ({ rep } = await step(u, b, null, () => game.send(i, k), () => [saveStmt(t, keys)])); } catch (e) { if (!(e instanceof Bad) || e.status === 409) users.delete(i); throw e; } t.dbv++; put(t, keys); t.dirty = false; return [u, rep];
+    });
+  },
+  /* Aquarium der Woche: jeder hat 5 Herzen, je Becken höchstens eins */
+  async rang(b, c) {
+    await award(); const w = weekNo();
+    if (b.a === "heart") { if (!brake("hz" + c.uid, 20, 36e5)) slow(); const i = okId(b.id); if (i === c.uid) throw new Bad("Dein eigenes Becken zählt nicht"); if (isBot(i)) throw new Bad("Computer-Nachbarn machen nicht mit");
+      return lock(["h" + c.uid], async () => { const u = await player(c.uid); ready(u); if (game.lvOf(JSON.parse(u.keys.xp)) < MIN_LV) throw new Bad(`Herzen vergibst du ab Level ${MIN_LV}`); if (!await db.one("SELECT 1 x FROM users WHERE id=? AND ban=0", [i])) throw new Bad("Diesen Spieler gibt es nicht mehr"); if ((await db.one("SELECT COUNT(*) n FROM hearts WHERE week=? AND voter=?", [w, c.uid])).n >= 5) throw new Bad("Deine 5 Herzen für diese Woche sind vergeben"); try { await db.tx([["INSERT INTO hearts(week,voter,target) VALUES(?,?,?)", [w, c.uid, i]]]); } catch (e) { if (e instanceof Conflict) throw new Bad("Dieses Becken hat schon ein Herz von dir"); throw e; } return { ok: 1 }; }); }
+    if (b.a !== "list") throw new Bad("Ungültige Anfrage"); if (!brake("rl" + c.uid, 40, 6e4)) slow();
+    const f = l => l.map(x => ({ id: x.id, name: x.name, n: x.n, me: x.id === c.uid })), my = (await db.all("SELECT target FROM hearts WHERE week=? AND voter=?", [w, c.uid])).map(x => x.target);
+    return { l: f(await top(w, 10)), alt: f(await top(w - 1, 3)), my, left: Math.max(0, 5 - my.length), mine: (await db.one("SELECT COUNT(*) n FROM hearts WHERE week=? AND target=?", [w, c.uid])).n };
+  },
   async report(b, c) { if (!brake("rp" + c.uid, 10, DAY)) slow(); const t = await db.one("SELECT id FROM users WHERE lname=?", [String(b.name || "").toLowerCase().slice(0, 32)]); if (!t || t.id === c.uid) throw new Bad("Diesen Spieler gibt es nicht"); await db.tx([["INSERT INTO reports(id,target,by_uid,created) VALUES(?,?,?,?) ON CONFLICT DO NOTHING", [id(), t.id, c.uid, T()]]]); return { ok: 1 }; },
   async logout(b, c) { await db.tx([["DELETE FROM sessions WHERE h=?", [c.sh]]]); setCookie(c.res, "", 0); return {}; },
   async account(b, c) {
     if (b.a === "others") { await db.tx([["DELETE FROM sessions WHERE uid=? AND h<>?", [c.uid, c.sh]]]); return { ok: 1 }; }
-    if (b.a === "export") return lock([c.uid], async () => { if (!brake("ex" + c.uid, 5, 36e5)) slow(); const u = await player(c.uid), q = await db.one("SELECT name,created,seen FROM users WHERE id=?", [c.uid]); return { data: { konto: q, spielstand: JSON.parse(glue(u.keys)), angebote: await db.all("SELECT price,fish,created FROM listings WHERE uid=?", [c.uid]), tausche: await db.all("SELECT give,gc,ws,wc,created FROM trades WHERE a=?", [c.uid]), protokoll: await db.all("SELECT created,kind,info FROM log WHERE uid=?", [c.uid]) } }; });
+    if (b.a === "export") return lock([c.uid], async () => { if (!brake("ex" + c.uid, 5, 36e5)) slow(); const u = await player(c.uid), q = await db.one("SELECT name,created,seen FROM users WHERE id=?", [c.uid]); return { data: { konto: q, spielstand: JSON.parse(glue(u.keys)), angebote: await db.all("SELECT price,fish,created FROM listings WHERE uid=?", [c.uid]), tausche: await db.all("SELECT give,gc,ws,wc,created FROM trades WHERE a=?", [c.uid]), herzen: (await db.one("SELECT COUNT(*) n FROM hearts WHERE voter=?", [c.uid])).n, protokoll: await db.all("SELECT created,kind,info FROM log WHERE uid=?", [c.uid]) } }; });
     if (!brake("ac" + c.uid, 6, 9e5)) slow(); const q = await db.one("SELECT name,pw FROM users WHERE id=?", [c.uid]); if (!await check(String(b.pw || "").slice(0, 128), q && q.pw)) throw new Bad("Das Passwort stimmt nicht", 403);
     if (b.a === "pw") { await db.tx([["UPDATE users SET pw=? WHERE id=?", [await makeHash(goodPw(b.neu, q.name)), c.uid], true], ["DELETE FROM sessions WHERE uid=? AND h<>?", [c.uid, c.sh]], logS("pwneu", c.uid, {})]); return { ok: 1 }; }
-    if (b.a === "delete") { for (const t of await db.all("SELECT id FROM trades WHERE b=?", [c.uid])) await closeTrade(t.id, c.uid).catch(() => {}); return lock([c.uid], async () => { users.delete(c.uid); await db.tx(["users WHERE id", "sessions WHERE uid", "mail WHERE uid", "listings WHERE uid", "trades WHERE a", "trades WHERE b", "log WHERE uid", "reports WHERE target", "reports WHERE by_uid"].map(w => [`DELETE FROM ${w}=?`, [c.uid]])); setCookie(c.res, "", 0); return { ok: 1 }; }); }
+    if (b.a === "delete") { for (const t of await db.all("SELECT id FROM trades WHERE b=?", [c.uid])) await closeTrade(t.id, c.uid).catch(() => {}); return lock([c.uid], async () => { users.delete(c.uid); await db.tx(["users WHERE id", "sessions WHERE uid", "mail WHERE uid", "listings WHERE uid", "trades WHERE a", "trades WHERE b", "log WHERE uid", "reports WHERE target", "reports WHERE by_uid", "hearts WHERE voter", "hearts WHERE target"].map(w => [`DELETE FROM ${w}=?`, [c.uid]])); setCookie(c.res, "", 0); return { ok: 1 }; }); }
     throw new Bad("Ungültige Anfrage");
   },
   async admin(b, c) {
     const u = await player(c.uid); if (!isAdmin(u)) throw new Bad("Nicht erlaubt", 403); if (b.a === "reports") return { l: await db.all("SELECT u.name target,COUNT(*) n FROM reports r JOIN users u ON u.id=r.target WHERE u.ban=0 GROUP BY r.target ORDER BY n DESC LIMIT 50", []) };
     if (b.a === "reg") { const v = { zu: 0, stunde: T() + 36e5, offen: -1 }; if (!Object.hasOwn(v, b.v)) throw new Bad("Ungültige Anfrage"); await db.tx([["INSERT INTO meta(k,v) VALUES('reg',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", [v[b.v]]], logS("anmeldung", c.uid, { v: b.v })]); reg = v[b.v]; return { reg }; }
+    if (b.a === "backup") { if (!brake("bk" + c.uid, 5, 36e5)) slow(); const q = await db.one("SELECT pw FROM users WHERE id=?", [c.uid]); if (!await check(String(b.pw || "").slice(0, 128), q && q.pw)) throw new Bad("Das Passwort stimmt nicht", 403); await flushAll(true); const data = { stand: new Date().toISOString() }; for (const t of ["users", "mail", "listings", "trades", "reports", "log", "meta", "hearts"]) data[t] = await db.all(`SELECT * FROM ${t}`, []); await db.tx([logS("sicherung", c.uid, { konten: data.users.length })]); return { data }; }
     if (b.a !== "ban" && b.a !== "unban") throw new Bad("Ungültige Anfrage"); const t = await db.one("SELECT id FROM users WHERE lname=?", [String(b.name || "").toLowerCase().slice(0, 32)]); if (!t || t.id === c.uid) throw new Bad("Diesen Spieler gibt es nicht");
     return lock([t.id], async () => { const p = users.get(t.id); if (p && p.dirty) await commit(p, p.keys); await db.tx([["UPDATE users SET ban=? WHERE id=?", [b.a === "ban" ? 1 : 0, t.id], true], ["DELETE FROM sessions WHERE uid=?", [t.id]], logS(b.a, t.id, { von: c.uid })]); users.delete(t.id); return { ok: 1 }; });
   }
 };
+/* Woche beginnt am Montag. Die Preise der letzten Woche gehen genau einmal per Post hinaus */
+const weekNo = () => Math.floor((T() / DAY + 3) / 7), top = (w, n) => db.all("SELECT u.id,u.name,COUNT(*) n FROM hearts h JOIN users u ON u.id=h.target WHERE h.week=? AND u.ban=0 GROUP BY u.id ORDER BY n DESC,u.created LIMIT ?", [w, n]);
+async function award() {
+  return lock(["award"], async () => { const w = weekNo(), m = await db.one("SELECT v FROM meta WHERE k='hw'", []); if (!m) { await db.tx([["INSERT INTO meta(k,v) VALUES('hw',?) ON CONFLICT(k) DO NOTHING", [w]]]); return; } if (m.v >= w) return;
+    const l = await top(w - 1, 3), P = [300, 200, 100]; await db.tx([["UPDATE meta SET v=? WHERE k='hw' AND v=?", [w, m.v], true], ...l.map((x, i) => mailS(x.id, { f: [], c: P[i], ...(i ? {} : { d: "pokalw" }), t: `Aquarium der Woche: Platz ${i + 1}! +${P[i]} Münzen${i ? "" : " und der Wochenpokal"}` })), ["DELETE FROM hearts WHERE week<?", [w - 8]]]); });
+}
 /* Angebot beenden: alles geht per Post an den Absender zurück */
 async function closeTrade(tid, uid) { return lock(["t" + tid], async () => { const t = await db.one("SELECT * FROM trades WHERE id=?", [tid]); if (!t || (uid && t.a !== uid && t.b !== uid)) throw new Bad("Das Angebot gibt es nicht mehr"); await db.tx([["DELETE FROM trades WHERE id=?", [tid], true], mailS(t.a, { f: JSON.parse(t.give), c: t.gc, t: uid === t.a ? "Angebot zurückgezogen" : uid ? "Dein Tauschangebot wurde abgelehnt. Alles ist wieder da." : "Dein Tauschangebot ist abgelaufen. Alles ist wieder da." }), logS("tauschende", t.a, { tid })]); }); }
 
@@ -244,7 +269,7 @@ const server = http.createServer({ maxHeaderSize: 8192 }, async (q, res) => {
 });
 const replies = new Map(); setInterval(() => { const n = T(); for (const [k, v] of replies) if (!v.length || n - v[v.length - 1].t > 9e4) replies.delete(k); }, 2e4).unref();
 /* Aufräumen: abgelaufene Anmeldungen, altes Protokoll, liegengebliebene Tauschangebote */
-const tidy = async () => { try { await db.tx([["DELETE FROM sessions WHERE exp<?", [T()]], ["DELETE FROM log WHERE created<?", [T() - 90 * DAY]]]); for (const o of await db.all("SELECT id FROM trades WHERE created<? LIMIT 50", [T() - OFFER_DAYS * DAY])) await closeTrade(o.id, null).catch(() => {}); } catch (e) { console.error("Aufräumen:", e.message); } }; tidy(); setInterval(tidy, 6 * 36e5).unref();
+const tidy = async () => { try { await db.tx([["DELETE FROM sessions WHERE exp<?", [T()]], ["DELETE FROM log WHERE created<?", [T() - 90 * DAY]]]); await award(); for (const o of await db.all("SELECT id FROM trades WHERE created<? LIMIT 50", [T() - OFFER_DAYS * DAY])) await closeTrade(o.id, null).catch(() => {}); } catch (e) { console.error("Aufräumen:", e.message); } }; tidy(); setInterval(tidy, 6 * 36e5).unref();
 /* Computer-Nachbarn anlegen und alle paar Stunden versorgen */
 const botCare = async () => { for (const [i, name] of game.bots()) try {
   await lock([i], async () => { if (!await db.one("SELECT 1 x FROM users WHERE id=?", [i])) { if (await db.one("SELECT 1 x FROM users WHERE lname=?", [name.toLowerCase()])) return; await db.tx([["INSERT INTO users(id,name,lname,pw,rec,role,created,seen,state) VALUES(?,?,?,?,?,?,?,?,?)", [i, name, name.toLowerCase(), DUMMY, DUMMY, "", T(), T(), game.bot(null)]]]); return; }
