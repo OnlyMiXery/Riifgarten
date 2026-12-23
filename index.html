@@ -446,6 +446,10 @@ h1,h2,h3{font-family:RG,"Segoe UI",sans-serif;font-weight:700;letter-spacing:-.0
 .ef{flex-direction:row;align-items:center;gap:13px}.ef>div{flex:1;min-width:0}.pl li small{display:block}.ef small{display:block;color:var(--ink2);margin-bottom:6px}.ef .btn{flex:none;padding:8px 12px;font-size:13.5px}.md{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:#0000004d;box-shadow:inset 0 0 0 2px #ffffff40}.md svg{width:28px;height:28px}.m0 svg{filter:grayscale(1) opacity(.55)}.m1{background:linear-gradient(#d59a68,#8a4f25)}.m2{background:linear-gradient(#e6edf2,#8696a2)}.m3{background:linear-gradient(#ffe79a,#c98a1c)}
 .pl .pz{width:28px;height:28px;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:14px;background:#0000004d;color:#fff;box-shadow:none}.pl .p0{background:linear-gradient(#ffe79a,#d99a2c);color:#3a2714}.pl .p1{background:linear-gradient(#eef4f8,#9fb0bb);color:#22303a}.pl .p2{background:linear-gradient(#e0a878,#a8683a);color:#2c1608}
 #visit button:disabled{opacity:.7}
+/* Zuchtbaum */
+.zb{overflow:auto;max-height:50vh;padding:4px;border-radius:18px;background:#0000002e;box-shadow:inset 0 2px 6px #0005;scrollbar-width:thin;scrollbar-color:#d9a441 transparent}.zb>div{position:relative}.zb svg{position:absolute;inset:0}.zb path{fill:none;stroke:#f2c766;stroke-width:2.4;opacity:.75}
+.zk{width:126px;height:86px;border-radius:16px;border:2px solid #ffffff4d;background:linear-gradient(#ffffff2e,#ffffff14),rgb(var(--ta));text-align:center;overflow:hidden}.zb .zk{position:absolute}.zk canvas{display:block;width:100%;height:56px;margin-top:3px}.zk b{display:block;padding:0 4px;font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.z1{border-color:#7fe3a0}.z2{border-color:#8cc6ff}.z3{border-color:#dba6ff}.z4{border-color:#ffc766}#dlg .zb+h3{margin:14px 0 8px}.zl+.row{margin-top:14px}.zl{display:flex;flex-wrap:wrap;gap:8px}
 </style>
 </head>
 <body>
@@ -563,7 +567,7 @@ const SP={
 };
 /* Festfische: nur gegen Sterne während eines Festes */
 Object.assign(SP,{
- stern:{n:"Sternenfisch",r:2,v:900,size:94,h:26,tail:"veil",dors:"sail",pat:"scales",fest:"Winterfest",a:[214,88,56],b:[48,98,68],c:[46,96,74]},
+ schneest:{n:"Schneestern",r:2,v:900,size:94,h:26,tail:"veil",dors:"sail",pat:"scales",fest:"Winterfest",a:[214,88,56],b:[48,98,68],c:[46,96,74]},
  oster:{n:"Osterling",r:2,v:900,size:86,h:27,tail:"round",dors:"long",pat:"bars",fest:"Osterfest",a:[52,92,72],b:[330,80,82],c:[140,55,74]},
  sonnen:{n:"Sonnenfisch",r:2,v:1000,size:104,h:31,tail:"fan",dors:"sail",pat:"half",fest:"Sommerfest",a:[42,98,58],b:[14,95,60],c:[50,100,68]},
  spuk:{n:"Spukfisch",r:2,v:900,size:92,h:24,tail:"veil",dors:"long",pat:"line",fest:"Gruselfest",a:[266,42,44],b:[28,98,58],c:[272,50,68]}
@@ -2670,35 +2674,23 @@ function paint(root){
 const dummy=sp=>({sp,a:SP[sp].a,b:SP[sp].b,c:SP[sp].c,pat:SP[sp].pat,mut:null,born:0});
 const rar=r=>`<span class="r r${r}">${RAR[r]}</span>`;
 const dur=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),m=Math.floor(s/60);return m>=1440?Math.floor(m/1440)+(m<2880?" Tag ":" Tage ")+Math.floor(m%1440/60)+" Std":m>59?Math.floor(m/60)+" Std "+m%60+" Min":m?m+" Min "+s%60+" Sek":s+" Sek";};
-/* Zucht-Map: zeichnet beide Stammbäume aus den Rezepten */
-const TREES=[["nacht",["glimmer","lichtsegel","mond","schleier"],["stern","drache"],["sonne","harlekin"],"kaiser","stachel"],["phoenix",["streif","prisma","vulkan","tinte"],["laterne","klinge"],["lanze","tiger"],"einhorn","schnabel"]];
-/* Der große Baum: drei Zweige laufen in vier letzten Arten zusammen */
-function bigMap(){
-  const col=["#e4ded0","#d3e6d6","#cfe3f7","#e6d5f3","#ffdf9e"],N=NEWSP.map(q=>q[0]),par=k=>RECIPES.find(q=>q[2]===k),nm=k=>SP[k].lv||S.dex[k]?SP[k].n:"?";let o="",y0=0;
-  const box=(x,y,k,w=138)=>`<rect x="${x}" y="${y-15}" width="${w}" height="30" rx="8" fill="${col[SP[k].r]}" stroke="${S.dex[k]?"#fff":"#5d7f84"}" stroke-width="${S.dex[k]?2.500:1.500}" ${S.dex[k]?"":'stroke-dasharray="4 4"'}/><text x="${x+w/2}" y="${y+4.500}" text-anchor="middle" font-size="13" font-weight="700" fill="#12363b">${nm(k)}</text>`,line=d=>`<path d="${d}" fill="none" stroke="#8fb9bd" stroke-width="2"/>`;
-  const head=(t,y)=>`<text x="4" y="${y}" font-size="17" font-weight="700" fill="#ffd45c">${t}</text>`,xs=[198,360,522,680];
-  for(const[t,b]of BRANCH){
-    o+=head(t,y0+20);let ys=[];for(let i=0;i<8;i++){const y=y0+50+i*36,k=N[b+i],q=par(k);ys.push(y);o+=`<text x="4" y="${y+4.500}" font-size="13" fill="#f0fafa">${nm(q[0])} + ${nm(q[1])}</text>`+line(`M182 ${y}H198`)+box(xs[0],y,k);}
-    let at=b+8;for(let c=1;c<4;c++){const nx=[];for(let i=0;i<ys.length;i+=2){const a=ys[i],e=ys[i+1],m=(a+e)/2,x=xs[c-1]+138;o+=line(`M${x} ${a}h13V${e}h-13M${x+13} ${m}h13`)+box(xs[c],m,N[at++]);nx.push(m);}ys=nx;}
-    y0+=350;
-  }
-  o+=head("Vereinigung",y0+20);["sternjuwel","garten","galaxie","ur"].forEach((k,i)=>{const y=y0+52+i*40,q=par(k);o+=`<text x="4" y="${y+4.500}" font-size="13.500" fill="#f0fafa">${nm(q[0])} + ${nm(q[1])}</text>`+line(`M330 ${y}H350`)+box(350,y,k,160);});
-  return`<div class="mapw"><svg viewBox="0 0 820 ${y0+196}" role="img" aria-label="Großer Zuchtbaum" font-family="Segoe UI,sans-serif">${o}</svg></div><p class="muted">Gestrichelt: noch nicht entdeckt. ${N.filter(k=>S.dex[k]).length} von ${N.length} Arten dieses Baums gefunden.</p>`;
-}
+/* Zuchtbaum: zeigt nur, was man schon entdeckt hat. Er wächst mit jeder neuen Art, Unbekanntes wird nicht verraten */
 function breedMap(){
-  const col=["#e4ded0","#d3e6d6","#cfe3f7","#e6d5f3","#ffdf9e"],par=k=>RECIPES.find(q=>q[2]===k),nm=k=>SP[k].lv||S.dex[k]?SP[k].n:"?";
-  let o="",y0=20;
-  const box=(x,y,w,k)=>`<rect x="${x}" y="${y-18}" width="${w}" height="36" rx="8" fill="${col[SP[k].r]}" stroke="${S.dex[k]?"#ffffff":"#5d7f84"}" stroke-width="${S.dex[k]?2:1.500}" ${S.dex[k]?"":'stroke-dasharray="4 4"'}/><text x="${x+w/2}" y="${y+5}" text-anchor="middle" font-size="14" font-weight="700" fill="#12363b">${nm(k)}</text>`;
-  const line=d=>`<path d="${d}" fill="none" stroke="#8fb9bd" stroke-width="2"/>`;
-  const leaf=(k,y)=>{const q=par(k);return`<text x="4" y="${y+5}" font-size="13.5" fill="#f0fafa">${nm(q[0])} + ${nm(q[1])}</text>${line(`M196 ${y}H214`)}${box(214,y,130,k)}`;};
-  const join=(a,b,x,y2,w,k)=>line(`M${x} ${a}h12V${b}h-12M${x+12} ${(a+b)/2}h14`)+box(x+26,(a+b)/2,w,k);
-  for(const[top,l,m,l2,e,single]of TREES){
-    const y=l.map((_,i)=>y0+22+i*44+(i>1?10:0));l.forEach((k,i)=>o+=leaf(k,y[i]));
-    o+=join(y[0],y[1],344,0,132,m[0])+join(y[2],y[3],344,0,132,m[1])+join((y[0]+y[1])/2,(y[2]+y[3])/2,502,0,124,top);
-    const z=y[3]+60;o+=leaf(l2[0],z)+leaf(l2[1],z+44)+join(z,z+44,344,0,132,e)+leaf(single,z+98);y0=z+138;
-    if(top==="nacht")o+=line(`M4 ${y0-8}H652`);
-  }
-  return`<svg viewBox="0 0 656 ${y0-10}" width="100%" role="img" aria-label="Stammbäume aller Zuchtarten" font-family="Segoe UI,sans-serif">${o}</svg><p class="muted">Gestrichelt: noch nicht entdeckt. Farben: ${RAR.map((n,i)=>i>1?`<span style="background:${col[i]};padding:1px 8px;border-radius:6px;color:#12363b">${n}</span>`:"").join(" ")}</p>`;
+  const K=Object.keys(SP).filter(k=>S.dex[k]),has=new Set(K),R=RECIPES.filter(q=>has.has(q[2])).map(q=>({c:q[2],p:q.slice(0,2).filter(k=>has.has(k))})).filter(q=>q.p.length),par=new Map(R.map(q=>[q.c,q.p])),kid=new Map();
+  for(const q of R)for(const k of q.p)kid.set(k,[...(kid.get(k)||[]),q.c]);
+  const dep=new Map(),D=k=>{if(!dep.has(k)){dep.set(k,0);dep.set(k,par.has(k)?1+Math.max(...par.get(k).map(D)):0);}return dep.get(k);},T=K.filter(k=>par.has(k)||kid.has(k)),L=K.filter(k=>!T.includes(k));T.forEach(D);
+  const card=(k,st="")=>`<div class="zk z${SP[k].r}" ${st}>${thumb(dummy(k))}<b>${SP[k].n}</b></div>`;let h="";
+  if(T.length){
+    const cols=[],W_=126,GX=58,GY=94,y=new Map();
+    /* Eltern eine Spalte vor ihr erstes Kind, damit die Linien kurz bleiben */
+    for(const k of T.slice().sort((a,b)=>dep.get(b)-dep.get(a)))if(!par.has(k))dep.set(k,Math.min(...kid.get(k).map(c=>dep.get(c)))-1);
+    for(const k of T){const d=dep.get(k);(cols[d]=cols[d]||[]).push(k);}
+    for(let i=0;i<cols.length;i++)cols[i]=cols[i]||[];const most=Math.max(...cols.map(c=>c.length)),put=c=>c.forEach((k,i)=>y.set(k,(i+(most-c.length)/2)*GY));cols.forEach(put);
+    for(let n=0;n<14;n++)for(const c of n&1?cols.slice().reverse():cols){const m=new Map(c.map(k=>{const q=[...(par.get(k)||[]),...(kid.get(k)||[])];return[k,q.reduce((a,x)=>a+y.get(x),0)/q.length];}));c.sort((a,b)=>m.get(a)-m.get(b));put(c);}
+    const w=cols.length*(W_+GX)-GX+8,hh=most*GY+4,X=k=>dep.get(k)*(W_+GX)+4;
+    h=`<div class="zb"><div style="width:${w}px;height:${hh}px"><svg width="${w}" height="${hh}" aria-hidden="true">${R.map(q=>q.p.map(k=>{const a=X(k)+W_,b=y.get(k)+GY/2,c=X(q.c),e=y.get(q.c)+GY/2,m=(a+c)/2;return`<path d="M${a} ${b}C${m} ${b} ${m} ${e} ${c} ${e}"/>`;}).join("")).join("")}</svg>${T.map(k=>card(k,`style="left:${X(k)}px;top:${y.get(k)+4}px"`)).join("")}</div></div>`;
+  }else h=`<p>Hier wächst dein Zuchtbaum. Sobald du die erste neue Art gezüchtet hast, erscheint sie hier mit ihren Eltern.</p>`;
+  return`<p class="muted">Links stehen die Eltern, rechts ihr Nachwuchs. Mit jeder neuen Art wächst der Baum.</p>${h}${L.length?`<h3>${T.length?"Noch ohne neue Art gezüchtet":"Deine Arten"}</h3><div class="zl">${L.map(k=>card(k)).join("")}</div>`:""}`;
 }
 const VIEW={
  menu(){
@@ -2752,7 +2744,7 @@ const VIEW={
   ${visit?"":`<div class="grid">${["kalk","torf"].map(k=>`<div class="item"><div class="jar">${jar(k,1)}</div><b>${MED[k].n}: pH ${k==="kalk"?"+":"−"} 0,2</b><span class="st">Vorrat: ${S.med[k]}</span><button class="btn alt" data-act="ph" data-v="${k}" ${!S.med[k]||(k==="kalk"?v>=8.5:v<=5.5)?"disabled":""}>Ins Wasser geben</button><button class="btn" data-act="buyMed" data-v="${k}" ${S.coins<MED[k].p?"disabled":""}>${MED[k].q} kaufen: ${MED[k].p}</button></div>`).join("")}</div>`}
   <h3>Anzeige oben im Spiel</h3><div class="tabs"><button class="${pct?"":"on"}" aria-pressed="${!pct}" data-act="view" data-v="bar">Leisten</button><button class="${pct?"on":""}" aria-pressed="${pct}" data-act="view" data-v="pct">Zahlen und Prozente</button></div>`];
  },
- dex(){const K=Object.keys(SP),d=K.filter(k=>S.dex[k]).length;return["Sammelbuch",`<p>${d} von ${K.length} Arten entdeckt</p><div class="row"><button class="btn alt" data-act="map">Zucht-Map ansehen</button></div><div class="meter"><i style="width:${d/K.length*100}%"></i></div><div class="grid" style="margin-top:14px">`+K.map(k=>{const r=RECIPES.find(r=>r[2]===k),kn=r&&S.dex[k],hint=r?(kn?`${SP[r[0]].n} + ${SP[r[1]].n}`:S.dex[r[0]]||S.dex[r[1]]?`${S.dex[r[0]]?SP[r[0]].n:"?"} + ${S.dex[r[0]]?"?":SP[r[1]].n}`:"? + ?"):SP[k].fest?`Nur beim ${SP[k].fest}`:"Im Shop erhältlich";return`<div class="item">${thumb(dummy(k),"",!S.dex[k])}<b>${S.dex[k]?SP[k].n:"Unbekannt"}</b>${rar(SP[k].r)}<small>${hint}</small></div>`;}).join("")+"</div>"];},
+ dex(){const K=Object.keys(SP),d=K.filter(k=>S.dex[k]).length;return["Sammelbuch",`<p>${d} von ${K.length} Arten entdeckt</p><div class="row"><button class="btn alt" data-act="map">Zuchtbaum ansehen</button></div><div class="meter"><i style="width:${d/K.length*100}%"></i></div><div class="grid" style="margin-top:14px">`+K.map(k=>{const r=RECIPES.find(r=>r[2]===k),kn=r&&S.dex[k],hint=r?(kn?`${SP[r[0]].n} + ${SP[r[1]].n}`:S.dex[r[0]]||S.dex[r[1]]?`${S.dex[r[0]]?SP[r[0]].n:"?"} + ${S.dex[r[0]]?"?":SP[r[1]].n}`:"? + ?"):SP[k].fest?`Nur beim ${SP[k].fest}`:"Im Shop erhältlich";return`<div class="item">${thumb(dummy(k),"",!S.dex[k])}<b>${S.dex[k]?SP[k].n:"Unbekannt"}</b>${rar(SP[k].r)}<small>${hint}</small></div>`;}).join("")+"</div>"];},
  nb(){if(!nbPick.length||nbPick.some(i=>!S.nb[i]))mixNb();setTimeout(loadPreviews,0);return["Nachbarn",`<div class="nbs">${nbPick.map(i=>`<button data-act="visit" data-v="${i}"><img data-nb="${i}" alt="Aquarium von ${esc(S.nb[i].name)}" decoding="sync" ${(u=>u?`class="ok" src="${u}"`:"")(previewTank(S.nb[i].tank,true))}><b>${esc(S.nb[i].name)}</b></button>`).join("")}</div><button class="btn alt wide" data-act="nbmix">Andere zeigen</button><p class="muted">Computer-Nachbarn. Echte Spieler kommen mit der Online-Version.</p>`];},
  set(){return["Einstellungen",`<div class="row"><button class="btn alt" data-act="mute">Ton ${S.mute?"einschalten":"ausschalten"}</button></div><h3>Spielstand sichern</h3><p class="muted">Dein Spielstand liegt nur in diesem Browser. Eine Sicherung schützt dich, falls du den Verlauf löschst oder den PC wechselst.</p><div class="row"><button class="btn alt" data-act="exp">Sicherung speichern</button><button class="btn soft" data-act="imp">Sicherung laden</button></div><h3>Admin-Werkzeuge</h3><p class="muted">Blendet unten eine Zeitleiste ein, mit der du die Spielzeit vor- und zurückdrehst. Nur zum Testen, in der Online-Version bekommen das normale Spieler nicht.</p><button class="btn alt" data-act="admin">Zeitleiste ${S.admin?"ausblenden":"einblenden"}</button><h3>Von vorn beginnen</h3><button class="btn" data-act="askreset">Spielstand löschen</button>`];}
 };
@@ -2832,7 +2824,7 @@ const act={
  bury(id){for(const t of S.tanks){const i=(t.dead||[]).findIndex(f=>f.id===id);if(i>=0){growAlgae(t);const f=t.dead.splice(i,1)[0];run.delete(id);toast(`Mach es gut, ${f.name}. Das Wasser erholt sich wieder leichter.`);gain("bury");careCheck();if(panel)show();return;}}},
  png(id){const f=tank().fish.find(f=>f.id===id)||findFish(id)[0];if(f)fishPng(f);},
  fcard(id){const[f]=findFish(id);if(f)fishCard(f);},
- map(v){dialog(`<h2>Zucht-Map</h2><div class="tabs"><button class="${v==="1"?"":"on"}" data-act="map" data-v="0">Erste Bäume</button><button class="${v==="1"?"on":""}" data-act="map" data-v="1">Großer Baum</button></div>${v==="1"?bigMap():breedMap()}<div class="row"><button class="btn alt" data-act="close">Schließen</button></div>`);$("dlg").firstChild.style.width=v==="1"?"min(940px,100%)":"min(780px,100%)";},
+ map(){dialog(`<h2>Dein Zuchtbaum</h2>${breedMap()}<div class="row"><button class="btn alt" data-act="close">Schließen</button></div>`);$("dlg").firstChild.style.width="min(940px,100%)";const z=$("dlg").querySelector(".zb");if(z)z.scrollTop=Math.min(...[...z.querySelectorAll(".zk")].filter(e=>e.offsetLeft<20).map(e=>e.offsetTop))-12;},
  full(){(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).then(()=>{panel=null;show();}).catch(()=>toast("Vollbild geht hier nicht. Drück F11."));},
  fsel(k){if(FOOD[k]){S.fsel=k;foods();}},
  stock(){tab="stock";act.open("shop");},
@@ -3466,7 +3458,7 @@ function tick(k){
 /* ---- Feste im Jahr ---- */
 function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=(19*a+b-Math.floor(b/4)-Math.floor((b-Math.floor((b+8)/25)+1)/3)+15)%30,e=(32+2*(b%4)+2*Math.floor(c/4)-d-c%4)%7,f=d+e-7*Math.floor((a+11*d+22*e)/451)+114;return new Date(y,Math.floor(f/31)-1,f%31+1);}
 const FEST={
- winter:{n:"Winterfest",t:"Es schneit im Riff! Sammle Sterne und hol dir festliche Deko und den seltenen Sternenfisch.",l:{xbaum:6,schneemann:4,pakete:3,zstange:3},f:"stern",p:12,c:["#ff5a5a","#ffd24a","#5fe08a","#5ab8ff"]},
+ winter:{n:"Winterfest",t:"Es schneit im Riff! Sammle Sterne und hol dir festliche Deko und den seltenen Schneestern.",l:{xbaum:6,schneemann:4,pakete:3,zstange:3},f:"schneest",p:12,c:["#ff5a5a","#ffd24a","#5fe08a","#5ab8ff"]},
  ostern:{n:"Osterfest",t:"Frühling im Riff! Sammle Sterne für Osterdeko und den Osterling.",l:{osterei:3,osterhase:5},f:"oster",p:12,c:["#ffc2dc","#fff2a0","#bff0c0","#bfe0ff"]},
  sommer:{n:"Sommerfest",t:"Sonne, Strand und gute Laune! Sammle Sterne für Sommerdeko und den Sonnenfisch.",l:{schirm:5,eis_:4},f:"sonnen",p:14,c:["#ffd24a","#ff9a4a","#ffe99a","#7fe0e0"]},
  grusel:{n:"Gruselfest",t:"Huh! Sammle Sterne für Gruseldeko und den Spukfisch.",l:{kuerbis:4,grab:4},f:"spuk",p:12,c:["#ff8a2a","#b06bff","#ffb04a","#7fe07a"]}
