@@ -113,7 +113,7 @@ const OPEN = {
     if (b.website) throw new Bad("Das hat nicht geklappt"); if (b.ok !== true) throw new Bad("Bitte bestätige den Haken unten");
     const code = String(b.code || "").trim().slice(0, 100), same = x => !!x && timingSafeEqual(Buffer.from(sha(code)), Buffer.from(sha(x.trim()))), boss = !!adminName && String(b.name || "").toLowerCase() === adminName;
     if (boss && !same(E.ADMIN_CODE)) { if (!brake("inv" + c.ip, 8, 36e5) || !brake("invall", 40, 36e5)) slow(); throw new Bad(code ? "Der Admin-Code stimmt nicht" : "Für diesen Namen brauchst du den Admin-Code"); }
-    const name = goodName(b.name), pw = goodPw(b.pw, name); if (game.rude(name) || !boss && /^(admin|moderator|support|riffgarten|system)/i.test(name)) throw new Bad("Dieser Name ist nicht erlaubt");
+    const name = goodName(b.name), pw = goodPw(b.pw, name); if (game.rude(name) || !boss && /^(admin|moderator|support|riffgarten|system)|_?bot$/i.test(name)) throw new Bad("Dieser Name ist nicht erlaubt");
     if (!boss && !regOpen()) throw new Bad("Riffgarten ist zurzeit privat. Bitte frag die Person, die dir den Link gegeben hat.", 403);
     if (!solved(b.puz, b.non)) throw new Bad("Die Sicherheitsprüfung ist abgelaufen. Bitte versuch es noch einmal."); if (!brake("reg" + c.ip, 5, DAY) || !brake("regall", 200, DAY)) throw new Bad("Heute wurden schon zu viele Konten angelegt. Bitte versuch es morgen noch einmal.", 429); if (await db.one("SELECT 1 x FROM users WHERE lname=?", [name.toLowerCase()])) throw new Bad("Dieser Name ist schon vergeben");
     const rec = newRec(), uid = id();
@@ -132,10 +132,11 @@ const OPEN = {
 };
 const isAdmin = u => !!adminName && u.name.toLowerCase() === adminName;
 /* Kurzinfo über andere Spieler, 40 Sekunden zwischengespeichert */
+const isBot = i => /^b07b07b0/.test(i);
 const infos = new Map(); setInterval(() => { const n = T(); for (const [k, v] of infos) if (n - v.t > 4e4) infos.delete(k); }, 2e4).unref();
 async function info(i, fresh) {
   const m = infos.get(i); if (m && !fresh && T() - m.t < 4e4) return m.x; const on = users.has(i);
-  const x = await lock([i], async () => { let u; try { u = await player(i); } catch { return null; } if (u.ban) return null; const r = game.peek(glue(u.keys)), seen = JSON.parse(u.keys.seen || "0"); if (!on && !u.dirty) users.delete(i); return { name: u.name, ...r, live: T() - seen < 9e4 }; }); infos.set(i, { t: T(), x }); return x;
+  const x = await lock([i], async () => { let u; try { u = await player(i); } catch { return null; } if (u.ban) return null; const r = game.peek(glue(u.keys)), seen = JSON.parse(u.keys.seen || "0"); if (!on && !u.dirty) users.delete(i); return { name: u.name, ...r, live: !isBot(i) && T() - seen < 9e4 }; }); infos.set(i, { t: T(), x }); return x;
 }
 const listRow = q => ({ id: q.id, seller: q.name, price: q.price, fish: JSON.parse(q.fish) });
 const AUTH = {
@@ -154,7 +155,7 @@ const AUTH = {
   },
   async trade(b, c) {
     if (b.a === "list") { const old = await db.all("SELECT id FROM trades WHERE created<? LIMIT 20", [T() - OFFER_DAYS * DAY]); for (const o of old) await closeTrade(o.id, null).catch(() => {}); const q = "SELECT t.*,x.name an,y.name bn FROM trades t JOIN users x ON x.id=t.a JOIN users y ON y.id=t.b WHERE ", f = t => ({ id: t.id, from: t.an, to: t.bn, give: JSON.parse(t.give), gc: t.gc, ws: t.ws, wc: t.wc, mask: t.mask }); return { in: (await db.all(q + "t.b=? AND x.ban=0 ORDER BY t.created DESC LIMIT 20", [c.uid])).map(f), out: (await db.all(q + "t.a=? ORDER BY t.created DESC", [c.uid])).map(f) }; }
-    if (b.a === "offer") { if (!brake("of" + c.uid, 20, 36e5)) slow(); const to = await db.one("SELECT id,name,ban FROM users WHERE lname=?", [String(b.to || "").toLowerCase().slice(0, 32)]); if (!to || to.ban) throw new Bad("Diesen Spieler gibt es nicht"); if (to.id === c.uid) throw new Bad("Mit dir selbst kannst du nicht tauschen"); const wc = num(b.wc, PRICE_MAX), gc = num(b.c, PRICE_MAX), ws = b.ws === "" || SPECIES.has(b.ws) ? b.ws : ""; return lock([c.uid], async () => {
+    if (b.a === "offer") { if (!brake("of" + c.uid, 20, 36e5)) slow(); const to = await db.one("SELECT id,name,ban FROM users WHERE lname=?", [String(b.to || "").toLowerCase().slice(0, 32)]); if (!to || to.ban) throw new Bad("Diesen Spieler gibt es nicht"); if (to.id === c.uid) throw new Bad("Mit dir selbst kannst du nicht tauschen"); if (isBot(to.id)) throw new Bad("Computer-Nachbarn tauschen nicht"); const wc = num(b.wc, PRICE_MAX), gc = num(b.c, PRICE_MAX), ws = b.ws === "" || SPECIES.has(b.ws) ? b.ws : ""; return lock([c.uid], async () => {
       const u = await player(c.uid); ready(u); if ((await db.one("SELECT COUNT(*) n FROM trades WHERE a=?", [c.uid])).n >= OFFER_MAX) throw new Bad(`Höchstens ${OFFER_MAX} offene Angebote`); if ((await db.one("SELECT COUNT(*) n FROM trades WHERE b=?", [to.id])).n >= 20) throw new Bad("Dieser Spieler hat gerade zu viele Angebote"); const tid = id();
       const { rep } = await step(u, b, null, () => { if (game.level() < MIN_LV) return { err: `Tauschen geht ab Level ${MIN_LV}` }; if (ws && !game.can(ws)) return { err: "Diese Art hast du noch nicht freigeschaltet" }; const g = game.give(b.mine, gc); if (g.err) return g; if (!g.fish.length && !g.coins) return { err: "Leg einen Fisch oder Münzen ins Angebot" }; return game.keeps() || { json: JSON.stringify([...g.fish]), mask: game.mask() }; }, r => [["INSERT INTO trades(id,a,b,give,gc,ws,wc,mask,created) VALUES(?,?,?,?,?,?,?,?,?)", [tid, c.uid, to.id, r.json, gc, ws, wc, r.mask, T()]], logS("tauschangebot", c.uid, { tid, an: to.id, gc, wc })]); return [u, rep];
     }); }
@@ -172,7 +173,13 @@ const AUTH = {
       const me = await lock([c.uid], () => player(c.uid)); ready(me); const f = [];
       for (const i of JSON.parse(me.keys.fr || "[]").slice(0, 8)) { const x = await info(i); if (x) f.push({ id: i, name: x.name, lv: x.lv, h: x.h, a: x.a, on: x.on, fish: x.fish, live: x.live }); }
       if (!b.o) return { f }; if (!brake("nl" + c.uid, 20, 6e4)) slow();
-      const l = await db.all("SELECT id FROM users WHERE ban=0 AND id<>? ORDER BY RANDOM() LIMIT 6", [c.uid]), o = []; for (const { id: i } of l) { const x = await info(i); if (x) o.push({ id: i, name: x.name, tank: x.tank }); } return { f, o };
+      const l = await db.all("SELECT id FROM users WHERE ban=0 AND id<>? ORDER BY id LIKE 'b07b07b0%',RANDOM() LIMIT 6", [c.uid]), o = []; for (const { id: i } of l) { const x = await info(i); if (x) o.push({ id: i, name: x.name, tank: x.tank }); } return { f, o };
+    }
+    /* Alle Konten: wer gerade spielt zuerst, Computer-Nachbarn zuletzt */
+    if (b.a === "all") {
+      if (!brake("nx" + c.uid, 40, 6e4)) slow(); const from = num(b.from, 1e6), s = String(b.s || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 16), w = "ban=0 AND (?='' OR instr(lname,?)>0)", nw = T();
+      const l = await db.all(`SELECT id,name,seen,json_extract(state,'$.xp') xp FROM users WHERE ${w} ORDER BY id LIKE 'b07b07b0%',seen DESC,id LIMIT 31 OFFSET ?`, [s, s, from]), n = from ? 0 : (await db.one(`SELECT COUNT(*) n FROM users WHERE ${w}`, [s, s])).n;
+      return { n, more: l.length > 30, l: l.slice(0, 30).map(r => { const u = users.get(r.id), bot = isBot(r.id), seen = Math.max(r.seen, u ? JSON.parse(u.keys.seen || "0") : 0); return { id: r.id, name: r.name, lv: game.lvOf(u ? u.keys.xp : r.xp), bot, me: r.id === c.uid, live: !bot && nw - seen < 9e4, ago: bot ? 0 : nw - seen }; }) };
     }
     if (b.a === "visit") { if (!brake("nv" + c.uid, 40, 6e4)) slow(); const i = uidOk(b.id), x = await info(i, true); if (!x) throw new Bad("Diesen Spieler gibt es nicht mehr"); return { id: i, name: x.name, tank: x.tank }; }
     if (b.a === "add" || b.a === "del") {
@@ -238,6 +245,11 @@ const server = http.createServer({ maxHeaderSize: 8192 }, async (q, res) => {
 const replies = new Map(); setInterval(() => { const n = T(); for (const [k, v] of replies) if (!v.length || n - v[v.length - 1].t > 9e4) replies.delete(k); }, 2e4).unref();
 /* Aufräumen: abgelaufene Anmeldungen, altes Protokoll, liegengebliebene Tauschangebote */
 const tidy = async () => { try { await db.tx([["DELETE FROM sessions WHERE exp<?", [T()]], ["DELETE FROM log WHERE created<?", [T() - 90 * DAY]]]); for (const o of await db.all("SELECT id FROM trades WHERE created<? LIMIT 50", [T() - OFFER_DAYS * DAY])) await closeTrade(o.id, null).catch(() => {}); } catch (e) { console.error("Aufräumen:", e.message); } }; tidy(); setInterval(tidy, 6 * 36e5).unref();
+/* Computer-Nachbarn anlegen und alle paar Stunden versorgen */
+const botCare = async () => { for (const [i, name] of game.bots()) try {
+  await lock([i], async () => { if (!await db.one("SELECT 1 x FROM users WHERE id=?", [i])) { if (await db.one("SELECT 1 x FROM users WHERE lname=?", [name.toLowerCase()])) return; await db.tx([["INSERT INTO users(id,name,lname,pw,rec,role,created,seen,state) VALUES(?,?,?,?,?,?,?,?,?)", [i, name, name.toLowerCase(), DUMMY, DUMMY, "", T(), T(), game.bot(null)]]]); return; }
+    const u = await player(i); if (T() - JSON.parse(u.keys.seen || "0") > 5 * 36e5) { put(u, splitKeys(game.bot(glue(u.keys)))); infos.delete(i); } });
+} catch (e) { console.error("Computer-Nachbarn:", e.message); } }; await botCare(); setInterval(botCare, 36e5).unref();
 server.maxConnections = 1500; server.headersTimeout = 15000; server.requestTimeout = 20000; server.keepAliveTimeout = 65000; server.maxRequestsPerSocket = 500;
 let ending = false; const end = async () => { if (ending) return; ending = true; server.close(); server.closeIdleConnections(); await flushAll(true); await db.close(); process.exit(0); }; process.on("SIGTERM", end); process.on("SIGINT", end);
 process.on("unhandledRejection", e => console.error("Fehler:", e && e.message));
