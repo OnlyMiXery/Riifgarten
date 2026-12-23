@@ -45,8 +45,8 @@ function begin(json){S=JSON.parse(json);S.off=0;if(S.ur)thaw();visit=null;held=n
 function clock(){
   /* Computer-Nachbarn gibt es online nicht mehr, neue Zeiten übernehmen */
   if(S.nb.length)S.nb=[];S.fr=(S.fr||[]).filter(x=>/^[0-9a-f]{16}$/.test(x)).slice(0,FR_MAX);newTimes();
-  /* In der Leiste stehen nur Freunde, die man selbst hinzugefügt hat. Früher automatisch eingesetzte Bots einmal entfernen */
-  if(S.bt!==2){S.bt=2;S.fr=S.fr.filter(x=>!BOTS.some(b=>b[0]===x));}
+  /* In der Leiste stehen nur echte Freunde, Bots werden immer entfernt */
+  S.bt=2;S.fr=S.fr.filter(x=>!BOTS.some(b=>b[0]===x));
   if(Array.isArray(S.vis)&&S.vis.length){for(const v of S.vis.slice(0,4))toast(`${v.n} hat dir geholfen: ${[v.e?v.e+"-mal gefüttert":"",v.c?v.c+(v.c===1?" Alge":" Algen")+" geputzt":""].filter(Boolean).join(", ")}`);}delete S.vis;
   const away=now()-S.seen;if(away<0)S.seen=now();lastEarn=Date.now();
   if(away>GAP){greet();lastEarn=Date.now();}else earn();
@@ -104,7 +104,7 @@ globalThis.__game={
   recv(json,by,g,k){begin(json);if(k==="futter")S.food.fein=(S.food.fein||0)+10;else S.store[k]=(S.store[k]||0)+1;S.gb=[{n:by,g,k,t:now()},...(Array.isArray(S.gb)?S.gb:[])].slice(0,30);S.gn=Math.min(99,(S.gn||0)+1);S.gv=[...new Set([...(Array.isArray(S.gv)?S.gv:[]),by])].slice(-10);if(!sane())return null;const out={};for(const q of Object.keys(S))if(q!=="off"&&S[q]!==undefined)out[q]=JSON.stringify(S[q]);return out;},
   isGift:k=>k==="futter"||has(DECO,k)&&!/^pokal/.test(k),greets:()=>GRUSS.length,
   prize(k){if(has(DECO,k))S.store[k]=(S.store[k]||0)+1;},
-  friend(id,on){S.fr=S.fr.filter(x=>x!==id);if(on){if(S.fr.length>=FR_MAX)return err("Deine Freundesliste ist voll (8 Plätze)");S.fr.push(id);}return{ok:1};},
+  friend(id,on){if(on&&BOTS.some(b=>b[0]===id))return err("Computer-Nachbarn kannst du nur besuchen, nicht als Freund hinzufügen");S.fr=S.fr.filter(x=>x!==id);if(on){if(S.fr.length>=FR_MAX)return err("Deine Freundesliste ist voll (8 Plätze)");S.fr.push(id);}return{ok:1};},
   /* Für Markt und Tausch */
   give(ids,coins){
     const l=[...new Set((Array.isArray(ids)?ids:[]).filter(ID))];if(l.length>3)return err("Höchstens 3 Tiere auf einmal");const f=l.map(id=>findFish(id));if(f.some(q=>!q[0]))return err("Dieses Tier ist nicht mehr da");

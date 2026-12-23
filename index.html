@@ -450,6 +450,7 @@ h1,h2,h3{font-family:RG,"Segoe UI",sans-serif;font-weight:700;letter-spacing:-.0
 .zb{overflow:auto;max-height:50vh;padding:4px;border-radius:18px;background:#0000002e;box-shadow:inset 0 2px 6px #0005;scrollbar-width:thin;scrollbar-color:#d9a441 transparent}.zb>div{position:relative}.zb svg{position:absolute;inset:0}.zb path{fill:none;stroke:#f2c766;stroke-width:2.4;opacity:.75}
 .zk{width:126px;height:86px;border-radius:16px;border:2px solid #ffffff4d;background:linear-gradient(#ffffff2e,#ffffff14),rgb(var(--ta));text-align:center;overflow:hidden}.zb .zk{position:absolute}.zk canvas{display:block;width:100%;height:56px;margin-top:3px}.zk b{display:block;padding:0 4px;font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .z1{border-color:#7fe3a0}.z2{border-color:#8cc6ff}.z3{border-color:#dba6ff}.z4{border-color:#ffc766}#dlg .zb+h3{margin:14px 0 8px}.zl+.row{margin-top:14px}.zl{display:flex;flex-wrap:wrap;gap:8px}
+.lau{display:grid;gap:6px;font-size:14px;margin:12px 0}.lau input{width:100%;height:30px;accent-color:#e8a91c;padding:0}
 </style>
 </head>
 <body>
@@ -2095,11 +2096,13 @@ function selfCare(p){for(const n of S.nb)if(S.fr.includes(n.id)&&Math.random()<p
 function initFriends(){
   const days=2+Math.floor(Math.random()*12);
   for(const n of S.nb){if(!n.id)n.id=uid();if(!(n.lvl>0)){const t=n.tank;n.lvl=Math.max(2,...t.fish.map(fishLv),BG[t.bg].lv||1,(LIGHT[t.light]||{}).lv||1,...t.deco.map(d=>DECO[d.k].lv||1))+Math.floor(Math.random()*6);n.lt=now()-days*HOUR;}}
-  if(!Array.isArray(S.fr)){S.fr=S.nb.slice(0,FR_START).map(n=>n.id);selfCare(.5);}
+  S.fr=[];
   S.fr=[...new Set(S.fr)].filter(id=>S.nb.some(n=>n.id===id)).slice(0,FR_MAX);
 }
 /* Freunde steigen etwa alle 3 Tage ein Level auf */
 const lvOf=n=>n.lvl+Math.max(0,Math.floor((now()-(n.lt||now()))/(72*HOUR)));
+/* Computer-Nachbarn kann man besuchen, sie gehören aber nie in die Freundesliste */
+const isBotNb=n=>!ONLINE||/^b07b07b0/.test(n.id);
 const isFriend=n=>S.fr.includes(n.id);
 /* Hilfe nötig: ein Tier ist unter halb satt oder die Scheiben sind sichtbar veralgt */
 function needs(n){growAlgae(n.tank);const h=n.tank.fish.filter(f=>foodOf(f)<50).length,a=n.tank.algae.length;return{h,a,on:h>0||a>=4};}
@@ -2655,7 +2658,7 @@ function bars(){
   cv.style.cursor=tool==="cut"||tool==="food"||tool==="sponge"||tool==="sandp"?"none":tool==="edit"?"move":"pointer";
 }
 function dot(){const e=$("dot");if(!e)return;const n=S.nests.filter(n=>now()>=n.t).length;e.hidden=!n;e.textContent=n;e.setAttribute("aria-label",n===1?"Ein Ei ist bereit":n+" Eier sind bereit");}
-function visitBox(){const b=$("visit");b.hidden=!visit;if(!visit)return;const k=visit.tank,h=k.fish.filter(f=>foodOf(f)<75).length;b.innerHTML=`<b>${esc(visit.name)}</b><br>${h||k.algae.length?`Noch ${h} hungrige Fische und ${k.algae.length} Algen`:"Hier ist alles bestens!"}<br><button data-act="${isFriend(visit)?"frdel":"fradd"}">${isFriend(visit)?"Freund entfernen":"Als Freund hinzufügen"}</button> <button data-act="trvisit">Tauschen</button>`;friendBar();}
+function visitBox(){const b=$("visit");b.hidden=!visit;if(!visit)return;const k=visit.tank,h=k.fish.filter(f=>foodOf(f)<75).length;b.innerHTML=`<b>${esc(visit.name)}</b><br>${h||k.algae.length?`Noch ${h} hungrige Fische und ${k.algae.length} Algen`:"Hier ist alles bestens!"}${isBotNb(visit)?"<br><small>Computer-Nachbar</small>":`<br><button data-act="${isFriend(visit)?"frdel":"fradd"}">${isFriend(visit)?"Freund entfernen":"Als Freund hinzufügen"}</button> <button data-act="trvisit">Tauschen</button>`}`;friendBar();}
 function decoBar(){$("deco").hidden=!(tool==="edit"&&selDeco&&!selGhost());planBar();}
 let toastT;function toast(m,ms=3200){const e=$("toast");e.textContent=m;e.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove("on"),ms);}
 function dialog(html){$("dlg").innerHTML="<div role='dialog' aria-modal='true'>"+html+"</div>";$("dlg").hidden=false;paint($("dlg"));const b=$("dlg").querySelector("button");if(b)b.focus({preventScroll:true});}
@@ -2815,7 +2818,7 @@ const act={
  visit(i){visit=S.nb[+i];growAlgae(visit.tank);flakes=[];panel=null;show();act.tool("hand");visitBox();},
  frfold(){S.frHide=!S.frHide;friendBar();save();},
  frnew(){if(visit)act.home();act.open("nb");},
- fradd(){if(!visit||isFriend(visit))return;if(S.fr.length>=FR_MAX)return toast("Deine Freundesliste ist voll (8 Plätze)");S.fr.push(visit.id);toast(`${visit.name} ist jetzt dein Freund`);visitBox();friendBar();save();},
+ fradd(){if(!visit||isFriend(visit)||isBotNb(visit))return;if(S.fr.length>=FR_MAX)return toast("Deine Freundesliste ist voll (8 Plätze)");S.fr.push(visit.id);toast(`${visit.name} ist jetzt dein Freund`);visitBox();friendBar();save();},
  frdel(){if(!visit||!isFriend(visit))return;S.fr=S.fr.filter(x=>x!==visit.id);toast(`${visit.name} ist nicht mehr auf deiner Freundesliste`);visitBox();friendBar();save();},
  dive(){D3.start();},ride(id){act.close();D3.start(id);},
  home(){visit=null;flakes=[];act.tool("hand");visitBox();},
@@ -3353,7 +3356,7 @@ if(ONLINE){
   NET.nb={f:[],o:null,t:0};NET.nt="all";NET.all=null;
   NET.allLoad=async(q="",more)=>{const A=more&&NET.all||(NET.all={s:q,l:null,n:0});try{const r=await api("nb",{a:"all",s:A.s,from:more?A.l.length:0});if(NET.all!==A)return;const had=new Set((A.l||[]).map(x=>x.id));A.l=(A.l||[]).concat(r.l.filter(x=>!had.has(x.id)));if(!more)A.n=r.n;A.more=r.more;}catch(e){A.l=A.l||[];toast(e.message);}if(panel==="nb")show();};
   document.addEventListener("submit",e=>{if(e.target.id==="nbf"){e.preventDefault();NET.allLoad($("nbs").value.trim());show();}});
-  NET.nbLoad=async o=>{if(!NET.on||document.hidden)return;try{const r=await api("nb",{a:"list",o:!!o});NET.nb.f=r.f;if(o)NET.nb.o=r.o;NET.nb.t=Date.now();friendBar();if(panel==="nb"&&!(document.activeElement&&/^nb[ns]$/.test(document.activeElement.id)))show();}catch(e){}};
+  NET.nbLoad=async o=>{if(!NET.on||document.hidden)return;try{const r=await api("nb",{a:"list",o:!!o});NET.nb.f=r.f.filter(x=>!isBotNb(x));if(o)NET.nb.o=r.o;NET.nb.t=Date.now();friendBar();if(panel==="nb"&&!(document.activeElement&&/^nb[ns]$/.test(document.activeElement.id)))show();}catch(e){}};
   setInterval(()=>{if(NET.on&&Date.now()-NET.nb.t>50000)NET.nbLoad();},5000);
   NET.hq=null;NET.help=(e,c)=>{const v=visit;if(NET.hq&&NET.hq.id!==v.id)NET.helpNow();if(!NET.hq){NET.hq={id:v.id,e:[],c:[]};setTimeout(NET.helpNow,1100);}if(e)NET.hq.e.push(e);if(c)NET.hq.c.push(c);};
   NET.helpNow=async()=>{const q=NET.hq;if(!q)return;NET.hq=null;await NET.do("nb",{a:"help",id:q.id,e:q.e.slice(0,40),c:q.c.slice(0,25)});};
@@ -3368,8 +3371,8 @@ if(ONLINE){
   VIEW.nb=()=>{
     const o=NET.nb.o;if(NET.nt==="all"){if(!NET.all)NET.allLoad();}else if(!o)NET.nbLoad(true);else setTimeout(()=>{const l=[...document.querySelectorAll("#panel img[data-u]")],next=()=>{const e=l.shift();if(!e||!e.isConnected)return;const n=o.find(x=>x.id===e.dataset.u);if(n){e.src=previewTank(n.tank);e.classList.add("ok");}setTimeout(next,20);};next();},30);
     const tabs=`<div class="tabs">${[["all","Alle Spieler"],["mix","Freund hinzufügen"]].map(([k,n])=>`<button class="${NET.nt===k?"on":""}" data-act="nbtab" data-v="${k}">${n}</button>`).join("")}</div>`;
-    if(NET.nt==="all"){const A=NET.all;return["Nachbarn",tabs+`<form class="row nbadd" id="nbf"><input id="nbs" type="text" maxlength="16" placeholder="Name suchen" aria-label="Name suchen" value="${esc(A?A.s:"")}" autocapitalize="off" spellcheck="false"><button class="btn">Suchen</button></form>`+(!A||!A.l?`<p class="muted">Wird geladen …</p>`:`<p class="muted">${A.s?`${num(A.n)} ${A.n===1?"Treffer":"Treffer"}`:`${num(A.n)} ${A.n===1?"Aquarium":"Aquarien"}, ${A.l.filter(x=>x.live).length} gerade online`}. Tippe auf „Besuchen“, um das Aquarium anzusehen.</p><ul class="pl">${A.l.map(x=>`<li><i class="${x.live?"on":""}"></i><span><b>${esc(x.name)}</b><small>Level ${x.lv}, ${x.me?"das bist du":x.bot?"Computer-Nachbar":x.live?"gerade online":"zuletzt vor "+dur(Math.max(6e4,x.ago))}</small></span>${x.me?"":`<button class="btn" data-act="visit" data-v="${x.id}">Besuchen</button>${S.fr.includes(x.id)?"":`<button class="btn soft" data-act="nbplus" data-v="${x.id}" title="Als Freund hinzufügen" aria-label="${esc(x.name)} als Freund hinzufügen">+</button>`}`}</li>`).join("")}</ul>${A.more?`<button class="btn alt wide" data-act="nbmore">Mehr zeigen</button>`:""}`)];}
-    return["Nachbarn",tabs+`<h3>Freund hinzufügen</h3><div class="row nbadd"><input id="nbn" type="text" maxlength="16" placeholder="Nutzername" aria-label="Nutzername" autocapitalize="off" spellcheck="false"><button class="btn" data-act="nbadd">Hinzufügen</button></div><p class="muted">Bis zu 8 Freunde passen in deine Leiste. Namen mit <b>_Bot</b> am Ende sind Computer-Nachbarn, alle anderen sind echte Menschen.</p><h3>Andere Aquarien</h3>${!o?`<p class="muted">Wird geladen …</p>`:o.length?`<div class="nbs">${o.map(n=>`<button data-act="visit" data-v="${n.id}"><img data-u="${n.id}" alt="Aquarium von ${esc(n.name)}"><b>${esc(n.name)}</b></button>`).join("")}</div><button class="btn alt wide" data-act="nbmix">Andere zeigen</button>`:`<p>Noch ist niemand außer dir da. Lade Freunde ein!</p>`}`];
+    if(NET.nt==="all"){const A=NET.all;return["Nachbarn",tabs+`<form class="row nbadd" id="nbf"><input id="nbs" type="text" maxlength="16" placeholder="Name suchen" aria-label="Name suchen" value="${esc(A?A.s:"")}" autocapitalize="off" spellcheck="false"><button class="btn">Suchen</button></form>`+(!A||!A.l?`<p class="muted">Wird geladen …</p>`:`<p class="muted">${A.s?`${num(A.n)} ${A.n===1?"Treffer":"Treffer"}`:`${num(A.n)} ${A.n===1?"Aquarium":"Aquarien"}, ${A.l.filter(x=>x.live).length} gerade online`}. Tippe auf „Besuchen“, um das Aquarium anzusehen.</p><ul class="pl">${A.l.map(x=>`<li><i class="${x.live?"on":""}"></i><span><b>${esc(x.name)}</b><small>Level ${x.lv}, ${x.me?"das bist du":x.bot?"Computer-Nachbar":x.live?"gerade online":"zuletzt vor "+dur(Math.max(6e4,x.ago))}</small></span>${x.me?"":`<button class="btn" data-act="visit" data-v="${x.id}">Besuchen</button>${x.bot||S.fr.includes(x.id)?"":`<button class="btn soft" data-act="nbplus" data-v="${x.id}" title="Als Freund hinzufügen" aria-label="${esc(x.name)} als Freund hinzufügen">+</button>`}`}</li>`).join("")}</ul>${A.more?`<button class="btn alt wide" data-act="nbmore">Mehr zeigen</button>`:""}`)];}
+    return["Nachbarn",tabs+`<h3>Freund hinzufügen</h3><div class="row nbadd"><input id="nbn" type="text" maxlength="16" placeholder="Nutzername" aria-label="Nutzername" autocapitalize="off" spellcheck="false"><button class="btn" data-act="nbadd">Hinzufügen</button></div><p class="muted">Bis zu 8 Freunde passen in deine Leiste. Computer-Nachbarn mit <b>_Bot</b> am Ende kannst du besuchen, aber nicht als Freund hinzufügen.</p><h3>Andere Aquarien</h3>${!o?`<p class="muted">Wird geladen …</p>`:o.length?`<div class="nbs">${o.map(n=>`<button data-act="visit" data-v="${n.id}"><img data-u="${n.id}" alt="Aquarium von ${esc(n.name)}"><b>${esc(n.name)}</b></button>`).join("")}</div><button class="btn alt wide" data-act="nbmix">Andere zeigen</button>`:`<p>Noch ist niemand außer dir da. Lade Freunde ein!</p>`}`];
   };
   Object.assign(act,{
     async visit(id){const r=await NET.do("nb",{a:"visit",id});if(!r)return;visit={id:r.id,name:r.name,tank:r.tank};flakes=[];held=null;panel=null;show();act.tool("hand");visitBox();},
@@ -3436,8 +3439,8 @@ if(ONLINE){
    7. TAGESAUFGABEN, FESTE, ERFOLGE, GÄSTE, NACHT, URLAUB
    ===================================================================== */
 /* Wünsche für dieses Gerät, kein Teil des Spielstands */
-const OPT=(()=>{let o={};try{o=JSON.parse(localStorage.getItem("riffgarten-opt"))||{};}catch(e){}return{gfx:["auto","schoen","spar"].includes(o.gfx)?o.gfx:"auto",nacht:o.nacht!==0,fest:o.fest!==0};})();
-const optSave=()=>{try{localStorage.setItem("riffgarten-opt",JSON.stringify({gfx:OPT.gfx,nacht:OPT.nacht?1:0,fest:OPT.fest?1:0}));}catch(e){}};
+const OPT=(()=>{let o={};try{o=JSON.parse(localStorage.getItem("riffgarten-opt"))||{};}catch(e){}return{gfx:["auto","schoen","spar"].includes(o.gfx)?o.gfx:"auto",nacht:o.nacht!==0,fest:o.fest!==0,musik:o.musik!==0,laut:Number.isFinite(o.laut)?clamp(o.laut,5,100):50};})();
+const optSave=()=>{try{localStorage.setItem("riffgarten-opt",JSON.stringify({gfx:OPT.gfx,nacht:OPT.nacht?1:0,fest:OPT.fest?1:0,musik:OPT.musik?1:0,laut:OPT.laut}));}catch(e){}};
 LOW=OPT.gfx==="spar";
 /* ---- Tagesaufgaben: [Text, kleinste Menge, größte Menge] ---- */
 const TASKS={feed:[n=>`Füttere ${n}-mal deine Fische`,6,10],clean:[n=>`Putze ${n} Algen weg`,3,5],coin:[n=>`Hebe ${n} Münzen vom Boden auf`,5,8],cut:[n=>n>1?`Stutze ${n} Pflanzen`:"Stutze eine Pflanze",1,2],help:[n=>`Hilf ${n}-mal bei einem Nachbarn`,3,6],sand:[()=>"Gestalte deinen Sand",1,1],guest:[()=>"Begrüße einen besonderen Gast",1,1],gift:[()=>"Verschicke ein Geschenk",1,1]};
@@ -3589,6 +3592,68 @@ drawGuest=(g,t)=>{if(!GA)return;g.save();g.translate(GA.x,GA.y+Math.sin(t*.7)*10
 hitGuest=()=>{if(!GA||GA.go||visit||Math.abs(mouse.x-GA.x)>GA.q.r+20||Math.abs(mouse.y-GA.y)>GA.q.r*.8+20)return false;GA.go=1;GAsaid=0;pop(GA.x,GA.y-60,"Danke!");snd(660,.2);setTimeout(()=>snd(880,.2),120);act.guest();hud();if(!ONLINE)save();return true;};
 /* ---- Automatisch sparsam, wenn das Gerät nicht mitkommt ---- */
 let slowT=0,seenF=0;watchFps=ms=>{if(OPT.gfx!=="auto"||LOW||document.hidden||D3.on||tool!=="hand")return;const d=ms-seenF;seenF=ms;if(d<=0||d>400)return;slowT=clamp(slowT+(d>46?d:-d*1.5),0,9000);if(slowT>=9000){LOW=true;fitW=0;fit();toast("Grafik auf „Sparsam“ gestellt, damit es flüssig läuft. Ändern kannst du das in den Einstellungen.",5200);}};
+}
+/* =====================================================================
+   8. MUSIK: entsteht beim Spielen, ohne Dateien
+   ===================================================================== */
+const MZ_=m=>440*2**((m-69)/12);
+/* Baut die Klänge in einem Audio-Kontext auf. bar() schreibt einen Takt ab Zeitpunkt t und gibt seine Länge zurück.
+   st = {nacht:0..1, fest:"winter"|..., tief:unter Wasser im 3D-Modus} */
+function makeMusic(c,out){
+  const R=Math.random,G=(v,to)=>{const g=c.createGain();g.gain.value=v;g.connect(to);return g;},bus=c.createDynamicsCompressor();bus.threshold.value=-12;bus.ratio.value=2.5;bus.attack.value=.02;bus.release.value=.4;bus.connect(out);
+  /* Raumklang aus ausklingendem Rauschen */
+  const len=Math.floor(c.sampleRate*2.7),ir=c.createBuffer(2,len,c.sampleRate);for(let h=0;h<2;h++){const d=ir.getChannelData(h);let l=0;for(let i=0;i<len;i++){const q=i/len;l+=((R()*2-1)-l)*(.55-.42*q);d[i]=l*Math.pow(1-q,2.6)*Math.min(1,i/400);}}
+  const rev=c.createConvolver();rev.buffer=ir;const wet=G(.9,bus);rev.connect(wet);
+  const pads=c.createBiquadFilter();pads.type="lowpass";pads.frequency.value=900;pads.Q.value=.3;pads.connect(G(.8,bus));pads.connect(G(.5,rev));const dry=G(.75,bus),send=G(.55,rev);
+  /* leises Wasserrauschen */
+  const nb=c.createBuffer(1,c.sampleRate*7,c.sampleRate),nd=nb.getChannelData(0);{let l=0;for(let i=0;i<nd.length;i++){l=(l+.02*(R()*2-1))/1.02;nd[i]=l*3.2;}const f=c.sampleRate/2|0;for(let i=0;i<f;i++){const q=i/f;nd[i]=nd[i]*q+nd[nd.length-f+i]*(1-q);}}
+  const sea=c.createBufferSource();sea.buffer=nb;sea.loop=true;sea.loopEnd=6.5;const sf=c.createBiquadFilter();sf.type="lowpass";sf.frequency.value=380;const lf=c.createOscillator();lf.frequency.value=.07;lf.connect(G(150,sf.frequency));lf.start();sea.connect(sf);sf.connect(G(.1,bus));sea.start();
+  const pan=(x,...to)=>{const p=c.createStereoPanner?c.createStereoPanner():c.createGain();if(p.pan)p.pan.value=x;for(const q of to)p.connect(q);return p;};
+  const osc=(f,type,t,e,to,cent=0)=>{const o=c.createOscillator();o.type=type;o.frequency.value=f;o.detune.value=cent;o.connect(to);o.start(t);o.stop(e);return o;};
+  /* Klangfläche: schwillt langsam an und ab */
+  const pad=(m,t,d,v)=>{const g=c.createGain(),e=t+d*1.45;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+d*.42);g.gain.setValueAtTime(v,t+d*.85);g.gain.linearRampToValueAtTime(0,e);const p=pan(R()*1.2-.6,pads);g.connect(p);osc(MZ_(m),"triangle",t,e,g,-5);osc(MZ_(m),"triangle",t,e,g,6);const h=G(.22,g);osc(MZ_(m+12),"sine",t,e,h,3);};
+  const bass=(m,t,d,v)=>{const g=c.createGain(),e=t+d*1.15;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.9);g.gain.exponentialRampToValueAtTime(v*.4,t+d*.8);g.gain.linearRampToValueAtTime(0,e);g.connect(dry);osc(MZ_(m),"sine",t,e,g);const h=G(.18,g);osc(MZ_(m+12),"triangle",t,e,h);};
+  /* gezupfte Töne: Marimba (weich) und Glöckchen */
+  const pluck=(m,t,v,x=0)=>{const f=MZ_(m),p=pan(x,dry,send),n=(k,a,d,type="sine")=>{const g=c.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*a,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+d);g.connect(p);osc(f*k,type,t,t+d+.02,g);};n(1,1,2.2);n(1.002,.35,2.8,"triangle");n(3.93,.16,.28);n(9.2,.05,.07);};
+  const bell=(m,t,v,x=0)=>{const f=MZ_(m),p=pan(x,dry,send);for(const[k,a,d]of[[1,1,3.4],[2.76,.34,1.7],[5.4,.14,.8],[2,.2,2.4]]){const g=c.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*a,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+d);g.connect(p);osc(f*k,"sine",t,t+d+.02,g);}};
+  const drop=t=>{const g=c.createGain(),f=260+R()*380,d=.07+R()*.08,v=.012+R()*.02,o=osc(f,"sine",t,t+d+.03,g);o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*(2+R()),t+d);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+d+.02);g.connect(pan(R()*1.6-.8,dry,send));};
+  /* Tag: D-Dur, hell. Nacht: h-Moll, tiefer. Beide nutzen dieselben fünf Melodietöne, der Wechsel klingt darum nie falsch */
+  const TAG={D:[38,[54,57,61,64]],h:[35,[54,57,61,62]],G:[43,[54,59,62,66]],A:[45,[52,57,59,64]],e:[40,[55,59,62,66]]},NACHT={h:[35,[50,54,57,61]],G:[43,[50,54,57,59]],e:[40,[50,55,57,59]],D:[38,[49,54,57,61]],f:[42,[49,52,57,59]]};
+  const FOLGE=[[..."DGhA"],[..."DhGe"],[..."GDeA"],[..."hGDA"]],FNACHT=[[..."hGeD"],[..."hDGe"],[..."eGhf"]],SK5=[62,64,66,69,71,74,76,78,81,83];
+  let n=0,seq=null,night=false,mot=null,at=4;
+  const motiv=()=>{const l=[];let s=Math.floor(R()*2),d=3+Math.floor(R()*4);while(s<7){l.push([s,d]);s+=R()<.35?1:R()<.7?2:3;d=clamp(d+[-2,-1,-1,1,1,2][Math.floor(R()*6)],1,8);}return l;};
+  function bar(t,st){
+    if(n%4===0){night=st.nacht>.5;const F=night?FNACHT:FOLGE;seq=F[Math.floor(R()*F.length)];}if(n%8===0||!mot)mot=motiv();
+    const ch=(night?NACHT:TAG)[seq[n%4]],d=night?10.4:8,s=d/8,oct=night?-12:0,pos=n%8;pads.frequency.setTargetAtTime((night?620:980)*(st.tief?.6:1),t,2);
+    ch[1].forEach((m,i)=>pad(m,t+i*.12,d,.021));bass(ch[0],t,d,.05);
+    /* leises Zupfen der Akkordtöne unter der Melodie */
+    if(!night||pos%2)for(let i=0;i<8;i+=night?4:2){const m=ch[1][(i/2+n)%4]+12;pluck(m,t+i*s+(i?R()*.03:0),.036+R()*.018,i%4?.45:-.45);}
+    /* Melodie: Motiv, Antwort, Pause. So bleibt Luft */
+    if([0,1,2,4,5].includes(pos)&&!(night&&pos%2)){
+      for(const[p,q]of mot){if(R()<.14)continue;let k=q+(pos===1?1:pos===5?-1:0);if(p===mot[mot.length-1][0]){let b=99;for(let i=0;i<10;i++){const e=ch[1].some(m=>(m-SK5[i])%12===0)?Math.abs(i-k):50;if(e<b){b=e;at=i;}}k=at;}
+        const m=SK5[clamp(k,0,9)]+oct,z=t+p*s+R()*.025,v=(.15+R()*.05)*(night?.9:1);pluck(m,z,v,R()*.5-.25);if(st.fest==="winter"&&R()<.55)bell(m+12,z+.012,.034,R()*1.2-.6);}
+    }else if(st.fest==="winter"&&pos===3)[7,8,5,6].forEach((k,i)=>bell(SK5[k]+oct+12,t+(i*2)*s*.5,.04,i%2?.5:-.5));
+    for(let i=Math.floor(R()*3);i>0;i--){let z=t+R()*d;for(let k=1+Math.floor(R()*4);k>0;k--){drop(z);z+=.07+R()*.12;}}
+    n++;return d;
+  }
+  return{bar};
+}
+if(!SRV){
+ let MC=null,MO=null,MM=null,next=0,wake=false;
+ const want=()=>OPT.musik&&wake&&!document.hidden&&S&&(!ONLINE||NET.on),vol=()=>(OPT.laut/100)**1.6*2.1;
+ const run_=()=>{
+  if(!want()){if(MC&&MC.state==="running"){MO.gain.setTargetAtTime(0,MC.currentTime,.25);if(!MC._z)MC._z=setTimeout(()=>{MC._z=0;if(!want())MC.suspend();},1300);}return;}
+  if(!MC){try{MC=new AudioContext();MO=MC.createGain();MO.gain.value=0;MO.connect(MC.destination);MM=makeMusic(MC,MO);next=MC.currentTime+.4;}catch(e){OPT.musik=false;return;}}
+  if(MC.state!=="running"){MC.resume().catch(()=>{});return;}
+  MO.gain.setTargetAtTime(vol(),MC.currentTime,.9);if(next<MC.currentTime)next=MC.currentTime+.2;
+  while(next<MC.currentTime+3.5){const f=OPT.fest&&festNow();next+=MM.bar(next,{nacht:nightK(),fest:f?f.k:"",tief:D3.on});}
+ };
+ /* Browser erlauben Ton erst nach der ersten Berührung */
+ for(const e of["pointerup","keydown","touchend"])addEventListener(e,()=>{wake=true;if(!MC||MC.state!=="running")run_();},{passive:true,capture:true});
+ document.addEventListener("visibilitychange",run_);setInterval(run_,900);
+ Object.assign(act,{musik(){OPT.musik=!OPT.musik;optSave();run_();show();}});
+ document.addEventListener("input",e=>{if(e.target.id==="laut"){OPT.laut=clamp(+e.target.value||0,0,100);if(MO)MO.gain.setTargetAtTime(vol(),MC.currentTime,.05);optSave();}});
+ const f=VIEW.set;VIEW.set=()=>{const[t,h]=f();return[t,h.replace(/<div class="row"><button class="btn alt" data-act="mute">.*?<\/div>/,`<h3>Klang</h3><div class="row"><button class="btn alt" data-act="musik">Musik ${OPT.musik?"ausschalten":"einschalten"}</button><button class="btn alt" data-act="mute">Geräusche ${S.mute?"einschalten":"ausschalten"}</button></div>${OPT.musik?`<label class="lau"><span>Lautstärke der Musik</span><input id="laut" type="range" min="5" max="100" step="5" value="${OPT.laut}"></label>`:""}`)];};
 }
 Object.assign(act,{gbseen(){S.gn=0;}});
 function ready(){
