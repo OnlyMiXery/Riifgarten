@@ -45,8 +45,8 @@ function begin(json){S=JSON.parse(json);S.off=0;visit=null;held=null;panel=null;
 function clock(){
   /* Computer-Nachbarn gibt es online nicht mehr, neue Zeiten übernehmen */
   if(S.nb.length)S.nb=[];S.fr=(S.fr||[]).filter(x=>/^[0-9a-f]{16}$/.test(x)).slice(0,FR_MAX);newTimes();
-  /* Zum Start ziehen drei Computer-Nachbarn in die Leiste, damit gleich etwas los ist. Wer sie entfernt, bekommt sie nicht wieder */
-  if(!S.bt){S.bt=1;for(const[id]of BOTS.slice().sort(()=>Math.random()-.5).slice(0,3))if(S.fr.length<FR_MAX&&!S.fr.includes(id))S.fr.push(id);}
+  /* In der Leiste stehen nur Freunde, die man selbst hinzugefügt hat. Früher automatisch eingesetzte Bots einmal entfernen */
+  if(S.bt!==2){S.bt=2;S.fr=S.fr.filter(x=>!BOTS.some(b=>b[0]===x));}
   if(Array.isArray(S.vis)&&S.vis.length){for(const v of S.vis.slice(0,4))toast(`${v.n} hat dir geholfen: ${[v.e?v.e+"-mal gefüttert":"",v.c?v.c+(v.c===1?" Alge":" Algen")+" geputzt":""].filter(Boolean).join(", ")}`);}delete S.vis;
   const away=now()-S.seen;if(away<0)S.seen=now();lastEarn=Date.now();
   if(away>GAP){greet();lastEarn=Date.now();}else earn();
@@ -75,7 +75,7 @@ globalThis.__game={
   bots:()=>BOTS.map(b=>b.slice()),
   /* Neues Becken für einen Computer-Nachbarn oder Pflege: füttern, putzen, ein wenig Erfahrung */
   bot(json){
-    const n=now();if(!json){S=null;S=newGame();S.nb=[];S.fr=[];S.bt=1;const t=randomTank();S.tanks=[t];S.xp=xpFor(Math.floor(rnd(4,23)));ready();S.off=0;}
+    const n=now();if(!json){S=null;S=newGame();S.nb=[];S.fr=[];S.bt=2;const t=randomTank();S.tanks=[t];S.xp=xpFor(Math.floor(rnd(4,23)));ready();S.off=0;}
     else{begin(json);S.xp+=Math.round(clamp((n-S.seen)/864e5,0,3)*rnd(60,120));}
     for(const t of S.tanks){for(const f of t.fish){f.food=rnd(35,100);f.ft=n;f.ill=0;}t.dead=[];t.drops=[];t.algae.length=Math.min(t.algae.length,Math.floor(rnd(0,4)));for(let i=Math.floor(rnd(0,5));i--;)t.algae.push(mkAlgae());t.ph=7.2;t.pt=t.at=n;}
     S.vis=[];S.seen=n;return JSON.stringify(S);

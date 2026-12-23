@@ -382,8 +382,8 @@ const CFG={
   algaeEvery:3*HOUR, algaeMax:20, /* gilt bei 3 Fischen */
   loadBase:.55, loadPerFish:.15,   /* Belastung: 3 Fische = 1-fach, 10 Fische = gut 2-fach */
   fishPerTank:10, botPerTank:8, nests:3,    /* Eier und Babys je Zuchtbox */
-  /* Münzen pro Stunde bei bester Laune, je Seltenheit. Normale Tiere nie über 2, besondere 3 bis 10 */
-  coinHour:[1.2,1.5,3,5,7], coinMax:2, coinMaxTop:10,
+  /* Jedes erwachsene Tier legt alle halbe Stunde Münzen ab, je Seltenheit: Gewöhnlich 1, Ungewöhnlich 1,5, besondere 3 bis 10 */
+  coinHalf:[1,1.5,3,6,9], coinMax:2, coinMaxTop:10,
   offlineShare:.5,            /* Anteil des Verdienstes, wenn das Spiel zu ist */
   payClean:1, payHelp:1, helpPerDay:100, sellShare:.3, sellMax:10000,
   coinCapHours:16,            /* danach sammelt ein Fisch nichts mehr an */
@@ -699,13 +699,11 @@ const ageDays=f=>Math.max(0,(now()-f.born-growMs(f))/(24*HOUR));
 const ageBonus=f=>1+Math.min(1,ageDays(f)/CFG.ageBonusDays)*.5;
 const MUTPAY={albino:1,leucht:1.5,gold:2,regen:3};
 const special=f=>!!f.mut||SP[f.sp].r>=2;
-/* Verdienst pro Stunde, wenn das Tier satt und zufrieden ist */
-const coinHour=f=>{const b=CFG.coinHour[SP[f.sp].r]+(f.mut?MUTPAY[f.mut]:0);return Math.min(special(f)?CFG.coinMaxTop:CFG.coinMax,(special(f)?Math.max(3,b):b)*ageBonus(f)*(f.bc>now()?1.25:1));};
+/* Verdienst je halbe Stunde, wenn das Tier satt und zufrieden ist */
+const coinHalf=f=>{const s=special(f),b=CFG.coinHalf[SP[f.sp].r]+(f.mut?MUTPAY[f.mut]:0);return Math.min(s?CFG.coinMaxTop:CFG.coinMax,(s?Math.max(3,b):b)*ageBonus(f)*(f.bc>now()?1.25:1));},coinHour=f=>coinHalf(f)*2;
+/* volle Münzen, solange es dem Tier ordentlich geht; darunter weniger */
+const happyPay=(f,t)=>clamp(.2+mood(f,t)*1.34,0,1)*(1-phaseOf(f)/4);
 const perHour=v=>String(Math.round(v*10)/10).replace(".",",");
-function coinsOf(f,t){
-  const from=Math.max(f.ct,f.born+growMs(f)),h=clamp((now()-from)/HOUR,0,CFG.coinCapHours);
-  return Math.floor(h*coinHour(f)*(.2+.8*mood(f,t))*(1-phaseOf(f)/4)+1e-6);
-}
 const sellOf=f=>Math.min(CFG.sellMax,Math.round(valueOf(f)*CFG.sellShare*(isAdult(f)?1:.4)*(1-phaseOf(f)*.2)));
 const level=()=>{let l=1;while(S.xp>=xpFor(l+1))l++;return l;};
 /* Level 2 braucht 250 Punkte, jedes weitere 50 mehr als das davor, ab Level 10 immer 700. Am Tag sind etwa 80 bis 130 drin */
@@ -1778,7 +1776,7 @@ function levelParty(){
 setInterval(()=>{if(S)levelParty();},700);
 /* ---------- Münzen: fallen ins Wasser, sinken und bleiben am Boden liegen ---------- */
 const DROP_MAX=60,GAP=5*MIN;
-const payRate=(f,t)=>coinHour(f)*(.2+.8*mood(f,t))*(1-phaseOf(f)/4);
+const payRate=(f,t)=>coinHour(f)*happyPay(f,t);
 let barTop=null;
 /* Höhe, bis zu der eine Münze sinkt. Unter Freundesleiste und Zeitleiste bleibt keine liegen */
 function restY(c){let y=c.y-hAt(S.tanks[S.cur],c.x,c.y);if(barTop){y=Math.min(y,barTop.adm-26);if(c.x>barTop.l-30&&c.x<barTop.r+30)y=Math.min(y,barTop.t-22);}return Math.max(y,V.y+V.hud+90);}
@@ -1797,18 +1795,21 @@ function dropCoins(f,t,n){
   }
 }
 /* Läuft jede Sekunde, solange das Spiel offen ist */
+const HALF=HOUR/2;
 let lastEarn=0;
 function earn(){
   const real=Date.now();if(lastEarn&&real-lastEarn>GAP){lastEarn=real;const n=offlinePay();if(n)toast(`${num(n)} Münzen wurden gesammelt, während du weg warst`);hud();return;}
   lastEarn=real;
   for(const t of S.tanks)for(const f of t.fish){
-    if(f.ct>now())f.ct=now();const c=coinsOf(f,t);if(c<1)continue;
-    const from=Math.max(f.ct,f.born+growMs(f)),h=(now()-from)/HOUR;f.ct=h>=CFG.coinCapHours?now():Math.min(now(),from+c/payRate(f,t)*HOUR);dropCoins(f,t,c);
+    if(f.ct>now())f.ct=now();
+    /* jedes Tier hat seinen eigenen Takt von 30 Minuten; Bruchteile (1,5) werden für das nächste Mal gemerkt */
+    const from=Math.max(f.ct,f.born+growMs(f)),off=seedOf(f)%1800*1000,last=Math.floor((now()+off)/HALF)*HALF-off,n=(last-from)/HALF;if(n<=0)continue;
+    const w=Math.min(n,CFG.coinCapHours*2)*coinHalf(f)*happyPay(f,t)+(f.cr>0&&f.cr<1?f.cr:0),c=Math.floor(w+1e-6);f.cr=Math.max(0,Math.round((w-c)*100)/100);f.ct=last;if(c>0)dropCoins(f,t,c);
   }
 }
 /* Spiel war zu: die Hälfte des Verdienstes kommt direkt aufs Konto */
 function offlinePay(){
-  let n=S.part||0;for(const t of S.tanks)for(const f of t.fish){const h=clamp((now()-Math.max(f.ct,f.born+growMs(f)))/HOUR,0,CFG.coinCapHours);n+=h*payRate(f,t)*CFG.offlineShare;f.ct=now();}
+  let n=S.part||0;for(const t of S.tanks)for(const f of t.fish){const e=now()-Math.max(f.ct,f.born+growMs(f));if(e<=0){f.ct=now();continue;}n+=Math.min(e/HOUR,CFG.coinCapHours)*payRate(f,t)*CFG.offlineShare;f.ct=now();}
   const c=Math.floor(n+1e-6);S.part=Math.max(0,n-c);S.coins+=c;return c;
 }
 /* Nach dem Laden: alte Spielstände bekommen ihr angesammeltes Geld noch voll auf den Boden */
@@ -2402,13 +2403,13 @@ const VIEW={
  menu(){
   const n=S.nests.filter(n=>now()>=n.t).length,b=(a,v,t,x,z)=>`<button data-act="${a}" data-v="${v}"><span class="hi">${ICON[v||a]}</span><span>${t}<small style="display:block">${x}</small></span>${z?`<span class="badge">${z}</span>`:""}</button>`,left=7-(S.care||0)%7;
   return["Menü",`<div class="care"><div class="row" style="justify-content:space-between;margin:0"><b>Pflegetage: ${S.care||0}</b><small class="muted">Noch ${left} bis zum Geschenk</small></div><div class="pd">${Array.from({length:7},(_,i)=>`<i class="${i<7-left?"f":""}"></i>`).join("")}</div><small>${S.careDay===today()?"Für heute ist alles geschafft.":dayText().replace(/<.?b>/g,"")}</small></div>
-  <div class="tiles">`+b("open","shop","Shop","Fische, Futter und Deko")+b("open","breed","Zucht","Zwei Fische kreuzen",n?n+(n===1?" Ei":" Eier"):"")+b("open","dex","Sammelbuch",Object.keys(S.dex).length+" von "+Object.keys(SP).length+" Arten")+b("open","trade","Handel","Markt und Tausch",S.mk&&S.mk.sell.length?S.mk.sell.length+" am Markt":"")+b("open","muster","Meine Muster","Einzelstücke und ihr Wert")+b("open","nb","Nachbarn","Besuchen und helfen")+b("edit","","Einrichten","Deko verschieben")+b("sandedit","","Sand-Editor","Boden gestalten")+b("open","water","Wasserwerte","pH einstellen")+(document.fullscreenEnabled?b("full","",document.fullscreenElement?"Verkleinern":"Vollbild","Ganzer Bildschirm"):"")+b("open","set","Einstellungen","Ton und Sicherung")+`</div>`+
+  <div class="tiles">`+b("open","shop","Shop","Fische, Futter und Deko")+b("open","breed","Zucht","Zwei Fische kreuzen",n?n+(n===1?" Ei":" Eier"):"")+b("open","dex","Sammelbuch",Object.keys(S.dex).length+" von "+Object.keys(SP).length+" Arten")+b("open","trade","Handel","Markt und Tausch",S.mk&&S.mk.sell.length?S.mk.sell.length+" am Markt":"")+b("open","muster","Meine Muster","Einzelstücke und ihr Wert")+b("open","nb","Nachbarn","Alle Spieler ansehen und besuchen")+b("edit","","Einrichten","Deko verschieben")+b("sandedit","","Sand-Editor","Boden gestalten")+b("open","water","Wasserwerte","pH einstellen")+(document.fullscreenEnabled?b("full","",document.fullscreenElement?"Verkleinern":"Vollbild","Ganzer Bildschirm"):"")+b("open","set","Einstellungen","Ton und Sicherung")+`</div>`+
   (S.tanks.length>1?`<h3>Becken wechseln</h3><div class="nav">${S.tanks.map((t,i)=>`<button class="${i===S.cur?"on":""}" data-act="tank" data-v="${i}">${esc(t.name)}</button>`).join("")}</div>`:"")];
  },
  shop(){
   const l=level(),tb=[["fish","Tiere"],["stock","Vorrat"],["deco","Deko"],["sand","Sand"],["look","Kulisse"],["light","Licht"],["tank","Becken"]].map(b=>`<button class="${tab===b[0]?"on":""}" data-act="tab" data-v="${b[0]}">${b[1]}</button>`).join("");let h=`<div class="tabs">${tb}</div>`;
   const buy=(a,k,p,lv,txt="Kaufen")=>lv>l?`<span class="lk">${ICON.lock}Ab Level ${lv}</span>`:`<button class="btn" data-act="${a}" data-v="${k}" ${S.coins<p?"disabled":""}>${txt}: ${num(p)}</button>`;
-  if(tab==="fish")h+=`<div class="tabs sub">${[[0,"Fische"],[1,"Bodentiere"]].map(b=>`<button class="${+bcat===b[0]?"on":""}" data-act="bcat" data-v="${b[0]}">${b[1]}</button>`).join("")}</div><p class="muted">${count(S.tanks[S.cur],bcat)} von ${bcat?CFG.botPerTank:CFG.fishPerTank} Plätzen für ${bcat?"Bodentiere":"Fische"} in diesem Becken belegt. ${bcat?"Bodentiere nehmen den Fischen keinen Platz weg.":"Seltene Arten bekommst du nur durch Zucht."}</p><div class="grid">`+Object.keys(SP).filter(k=>SP[k].lv&&!!SP[k].bot===bcat).sort((a,b)=>SP[a].lv-SP[b].lv).map(k=>`<div class="item ${SP[k].lv>l?"lock":""}">${thumb(dummy(k))}<b>${SP[k].n}</b>${rar(SP[k].r)}<small>Bis ${perHour(coinHour(dummy(k)))} Münzen pro Stunde</small>${SP[k].d?`<small>${SP[k].d}</small>`:""}${buy("buyFish",k,SP[k].v,SP[k].lv)}</div>`).join("")+"</div>";
+  if(tab==="fish")h+=`<div class="tabs sub">${[[0,"Fische"],[1,"Bodentiere"]].map(b=>`<button class="${+bcat===b[0]?"on":""}" data-act="bcat" data-v="${b[0]}">${b[1]}</button>`).join("")}</div><p class="muted">${count(S.tanks[S.cur],bcat)} von ${bcat?CFG.botPerTank:CFG.fishPerTank} Plätzen für ${bcat?"Bodentiere":"Fische"} in diesem Becken belegt. ${bcat?"Bodentiere nehmen den Fischen keinen Platz weg.":"Seltene Arten bekommst du nur durch Zucht."}</p><div class="grid">`+Object.keys(SP).filter(k=>SP[k].lv&&!!SP[k].bot===bcat).sort((a,b)=>SP[a].lv-SP[b].lv).map(k=>`<div class="item ${SP[k].lv>l?"lock":""}">${thumb(dummy(k))}<b>${SP[k].n}</b>${rar(SP[k].r)}<small>Bis ${perHour(coinHalf(dummy(k)))} ${coinHalf(dummy(k))===1?"Münze":"Münzen"} je halbe Stunde</small>${SP[k].d?`<small>${SP[k].d}</small>`:""}${buy("buyFish",k,SP[k].v,SP[k].lv)}</div>`).join("")+"</div>";
   if(tab==="stock")h+=`<p class="muted">Futter und Wassermittel werden beim Benutzen verbraucht. Der Schwamm kostet nichts.</p><h3>Futter</h3><div class="grid">${Object.keys(FOOD).map(k=>`<div class="item ${FOOD[k].lv>l?"lock":""}"><div class="jar">${jar(k)}</div><b>${FOOD[k].n}</b><small>${FOOD[k].d}</small><span class="st">Vorrat: ${S.food[k]}</span>${buy("buyFood",k,FOOD[k].p,FOOD[k].lv,FOOD[k].q+" Stück")}</div>`).join("")}</div><h3>Wassermittel</h3><div class="grid">${Object.keys(MED).map(k=>`<div class="item"><div class="jar">${jar(k,1)}</div><b>${MED[k].n}</b><small>${MED[k].d}</small><span class="st">Vorrat: ${S.med[k]}</span>${buy("buyMed",k,MED[k].p,1,MED[k].q+" Stück")}</div>`).join("")}</div>`;
   if(tab==="deco")h+=`<div class="tabs sub">${[["p","Pflanzen"],["k","Korallen"],["s","Steine"],["d","Schmuck"]].map(b=>`<button class="${dcat===b[0]?"on":""}" data-act="dcat" data-v="${b[0]}">${b[1]}</button>`).join("")}</div><p class="muted">${dcat==="p"?"Pflanzen wachsen in 12 Stunden durch alle 5 Stufen. Ab Stufe 3 kannst du sie mit der Schere stutzen. Das bringt Münzen und Erfahrung, bei Stufe 5 am meisten.":"Alles hier kaufst du mit Münzen. Deko macht deine Fische fröhlicher."} <b>Zum Ausprobieren</b> zieh ein Bild ins Becken oder tippe auf Vorschau. Das kostet nichts.</p>`+(()=>{
     const ks=Object.keys(DECO).filter(k=>(DECO[k].c||"d")===dcat),lvs=[...new Set(ks.map(k=>DECO[k].lv))].sort((a,b)=>a-b);
@@ -2467,7 +2468,7 @@ function fishCard(f){
   <p class="muted" style="margin-bottom:4px">Satt: ${Math.round(fo)} %</p><div class="meter"><i style="width:${fo}%"></i></div>
   <p><b>${phaseOf(f)?`Krank, Phase ${phaseOf(f)} von 4: ${ILL[phaseOf(f)]}`:"Gesund"}</b>${phaseOf(f)&&own?`<br><span class="muted">${phOk(S.tanks[S.cur])?"Das Wasser ist gut. Gesund in etwa "+dur(f.ill/CFG.healPerDay*24*HOUR):"Bleibt das Wasser schlecht, kann er in "+dur((4-f.ill)/CFG.illMax*24*HOUR)+" sterben"}.</span>`:""}</p>
   <p class="muted">Passendes Futter: ${isBot(f)?"Algenflocken oder grobe Pellets":g<.5||SP[f.sp].size<80?"feine Flocken":"grobe Pellets"}${f.bc>now()?`<br>Münzbonus noch ${dur(f.bc-now())}`:""}${f.bb>now()?`<br>Zuchtbonus noch ${dur(f.bb-now())}`:""}</p>
-  <p class="muted">${g<1?"Wird erwachsen in "+dur(growMs(f)*(1-g)):`Erwachsen, bringt ${perHour(coinHour(f)*(own?(.2+.8*mood(f,S.tanks[S.cur]))*(1-phaseOf(f)/4):1))} Münzen pro Stunde (Altersbonus ${Math.round((ageBonus(f)-1)*100)} %)`}${f.par?". Eltern: "+f.par.map(esc).join(" und "):""}</p>
+  <p class="muted">${g<1?"Wird erwachsen in "+dur(growMs(f)*(1-g)):`Erwachsen, bringt ${perHour(coinHalf(f)*(own?happyPay(f,S.tanks[S.cur]):1))} Münzen je halbe Stunde (Altersbonus ${Math.round((ageBonus(f)-1)*100)} %)`}${f.par?". Eltern: "+f.par.map(esc).join(" und "):""}</p>
   <div class="row"><button class="btn alt" data-act="close">Fertig</button>${own?`<button class="btn soft" data-act="asksell" data-v="${f.id}">Verkaufen: ${num(sellOf(f))}</button>`+others.map(([t,i])=>`<button class="btn soft" data-act="move" data-v="${f.id}:${i}">Nach ${esc(t.name)}</button>`).join(""):""}</div>`);
 }
 function addDeco(k){const t=S.tanks[S.cur],d=mkDeco(k,rnd(400,1200),rnd(775,860));t.deco.push(d);selDeco=d.id;hit("deco");panel=null;show();act.tool("edit");toast("Zieh die Deko mit der Maus an ihren Platz");}
@@ -2513,7 +2514,7 @@ const act={
  hatch(id){
   const i=S.nests.findIndex(n=>n.f.id===id),n=S.nests[i];if(!n||now()<n.t)return;const home=S.tanks.find(t=>eggsOf(t).includes(n)),t=fits(home,n.f.sp)?home:S.tanks.find(t=>fits(t,n.f.sp));if(!t)return toast("Alle Becken sind voll. Verkaufe einen Fisch oder kaufe ein Becken.");
   S.nests.splice(i,1);const f=n.f;f.born=f.ft=f.ct=now();f.food=70;f.baby=1;t.fish.push(f);const neu=discover(f.sp),r=rarOf(f);gain("hatch",null,0,1+r);hit("hatch");if(!SP[f.sp].lv)hit("hybrid");if(f.sp==="nacht"||f.sp==="phoenix")hit(f.sp);snd(700,.4);show();
-  dialog(`<h2>${neu?"Neue Art entdeckt!":"Ein Baby ist geschlüpft!"}</h2>${thumb(f,"big")}<p><b>${SP[f.sp].n}</b>${f.mut?` mit Mutation <b>${MUT[f.mut].n}</b>`:""} ${rar(r)}</p><p class="muted">Bringt ausgewachsen bis zu ${perHour(coinHour(f))} Münzen pro Stunde. Es bleibt in der Zuchtbox von „${esc(t.name)}“, bis es groß genug ist.</p><input type="text" maxlength="16" value="${esc(f.name)}" data-name="${f.id}" aria-label="Name des Fisches"><div class="row"><button class="btn" data-act="close">Willkommen!</button></div>`);},
+  dialog(`<h2>${neu?"Neue Art entdeckt!":"Ein Baby ist geschlüpft!"}</h2>${thumb(f,"big")}<p><b>${SP[f.sp].n}</b>${f.mut?` mit Mutation <b>${MUT[f.mut].n}</b>`:""} ${rar(r)}</p><p class="muted">Bringt ausgewachsen bis zu ${perHour(coinHalf(f))} Münzen je halbe Stunde. Es bleibt in der Zuchtbox von „${esc(t.name)}“, bis es groß genug ist.</p><input type="text" maxlength="16" value="${esc(f.name)}" data-name="${f.id}" aria-label="Name des Fisches"><div class="row"><button class="btn" data-act="close">Willkommen!</button></div>`);},
  asksell(id){const[f]=findFish(id);if(f)dialog(`<h2>${esc(f.name)} verkaufen?</h2><p>Du bekommst ${num(sellOf(f))} Münzen. Das lässt sich nicht rückgängig machen.</p><div class="row"><button class="btn alt" data-act="close">Behalten</button><button class="btn" data-act="sell" data-v="${id}">Verkaufen</button></div>`);},
  sell(id){const[f,t]=findFish(id);if(!f)return;const p=sellOf(f);S.coins+=p;t.fish.splice(t.fish.indexOf(f),1);run.delete(id);gain("sell");act.close();toast(`Verkauft für ${num(p)} Münzen`);if(panel)show();if(!S.tanks.some(t=>t.fish.length)&&S.coins<50&&!S.nests.length){S.coins=50;toast("Hier sind 50 Münzen für einen neuen Fisch");}},
  move(v){const[id,i]=v.split(":"),[f,t]=findFish(id),z=S.tanks[+i];if(f&&z&&z!==t&&fits(z,f.sp)){outOfBox(f,t);t.fish.splice(t.fish.indexOf(f),1);z.fish.push(f);act.close();toast(`${f.name} ist umgezogen`);}},
@@ -3056,7 +3057,7 @@ if(ONLINE){
   {const f=act.dstore;act.dstore=()=>{const id=selDeco,t=S.tanks[S.cur].id;f();if(id)NET.op({o:"dstore",t,id});};}
   for(const n of["fradd","frdel"])act[n]=async()=>{const v=visit;if(!v)return;if(n==="fradd"&&S.fr.length>=FR_MAX)return toast("Deine Freundesliste ist voll (8 Plätze)");if(await NET.do("nb",{a:n==="fradd"?"add":"del",id:v.id})){toast(n==="fradd"?`${v.name} ist jetzt in deiner Leiste`:`${v.name} ist nicht mehr in deiner Leiste`);NET.nbLoad();}};
   /* ---- echte Nachbarn ---- */
-  NET.nb={f:[],o:null,t:0};NET.nt="mix";NET.all=null;
+  NET.nb={f:[],o:null,t:0};NET.nt="all";NET.all=null;
   NET.allLoad=async(q="",more)=>{const A=more&&NET.all||(NET.all={s:q,l:null,n:0});try{const r=await api("nb",{a:"all",s:A.s,from:more?A.l.length:0});if(NET.all!==A)return;const had=new Set((A.l||[]).map(x=>x.id));A.l=(A.l||[]).concat(r.l.filter(x=>!had.has(x.id)));if(!more)A.n=r.n;A.more=r.more;}catch(e){A.l=A.l||[];toast(e.message);}if(panel==="nb")show();};
   document.addEventListener("submit",e=>{if(e.target.id==="nbf"){e.preventDefault();NET.allLoad($("nbs").value.trim());show();}});
   NET.nbLoad=async o=>{if(!NET.on||document.hidden)return;try{const r=await api("nb",{a:"list",o:!!o});NET.nb.f=r.f;if(o)NET.nb.o=r.o;NET.nb.t=Date.now();friendBar();if(panel==="nb"&&!(document.activeElement&&/^nb[ns]$/.test(document.activeElement.id)))show();}catch(e){}};
@@ -3068,12 +3069,12 @@ if(ONLINE){
     if(S.frHide)h=`<button class="fold" data-act="frfold" aria-expanded="false">${ICON.nb}<span>Freunde</span>${c?`<i>${c}</i>`:""}</button>`;
     else{h=l.map(n=>{const w=n.on?`braucht Hilfe: ${n.h} hungrige Tiere, ${n.a} Algen`:"alles gut";return`<button class="fr ${n.on?"sos":""} ${visit&&visit.id===n.id?"on":""}" data-act="visit" data-v="${n.id}" title="${esc(n.name)}, Level ${n.lv}, ${w}" aria-label="${esc(n.name)}, Level ${n.lv}, ${w}"><span class="av">${n.fish?`<img src="${portrait({tank:{fish:[n.fish]}})}" decoding="sync" alt="">`:"<span></span>"}<b>${SHELL}<i>${n.lv}</i></b>${n.live?'<u title="gerade online"></u>':""}</span><em>${esc(n.name)}</em><small>${n.on?"Hilfe!":"Alles gut"}</small></button>`;}).join("");
       for(let i=l.length;i<FR_MAX;i++)h+=`<button class="fr free" data-act="frnew" title="Freund hinzufügen" aria-label="Freund hinzufügen"><span class="av">+</span><em>Frei</em><small>&nbsp;</small></button>`;
-      h=`<button class="fr all" data-act="nball" title="Alle Spieler ansehen"><span class="av">${ICON.nb}</span><em>Alle Spieler</em><small>ansehen</small></button>`+h;h=SEA_L+SEA_R+`<div class="list">${h}</div><button class="fold min" data-act="frfold" aria-expanded="true" title="Leiste einklappen" aria-label="Freundesleiste einklappen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;}
+      h=SEA_L+SEA_R+`<div class="list">${h}</div><button class="fold min" data-act="frfold" aria-expanded="true" title="Leiste einklappen" aria-label="Freundesleiste einklappen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;}
     e.classList.toggle("shut",!!S.frHide);if(h!==frHtml){const o=e.querySelector(".list"),x=o?o.scrollLeft:0;frHtml=h;e.innerHTML=h;const q=e.querySelector(".list");if(q)q.scrollLeft=x;}
   };
   VIEW.nb=()=>{
     const o=NET.nb.o;if(NET.nt==="all"){if(!NET.all)NET.allLoad();}else if(!o)NET.nbLoad(true);else setTimeout(()=>{const l=[...document.querySelectorAll("#panel img[data-u]")],next=()=>{const e=l.shift();if(!e||!e.isConnected)return;const n=o.find(x=>x.id===e.dataset.u);if(n){e.src=previewTank(n.tank);e.classList.add("ok");}setTimeout(next,20);};next();},30);
-    const tabs=`<div class="tabs">${[["mix","Entdecken"],["all","Alle Spieler"]].map(([k,n])=>`<button class="${NET.nt===k?"on":""}" data-act="nbtab" data-v="${k}">${n}</button>`).join("")}</div>`;
+    const tabs=`<div class="tabs">${[["all","Alle Spieler"],["mix","Freund hinzufügen"]].map(([k,n])=>`<button class="${NET.nt===k?"on":""}" data-act="nbtab" data-v="${k}">${n}</button>`).join("")}</div>`;
     if(NET.nt==="all"){const A=NET.all;return["Nachbarn",tabs+`<form class="row nbadd" id="nbf"><input id="nbs" type="text" maxlength="16" placeholder="Name suchen" aria-label="Name suchen" value="${esc(A?A.s:"")}" autocapitalize="off" spellcheck="false"><button class="btn">Suchen</button></form>`+(!A||!A.l?`<p class="muted">Wird geladen …</p>`:`<p class="muted">${A.s?`${num(A.n)} ${A.n===1?"Treffer":"Treffer"}`:`${num(A.n)} ${A.n===1?"Aquarium":"Aquarien"}, ${A.l.filter(x=>x.live).length} gerade online`}. Tippe auf „Besuchen“, um das Aquarium anzusehen.</p><ul class="pl">${A.l.map(x=>`<li><i class="${x.live?"on":""}"></i><span><b>${esc(x.name)}</b><small>Level ${x.lv}, ${x.me?"das bist du":x.bot?"Computer-Nachbar":x.live?"gerade online":"zuletzt vor "+dur(Math.max(6e4,x.ago))}</small></span>${x.me?"":`<button class="btn" data-act="visit" data-v="${x.id}">Besuchen</button>${S.fr.includes(x.id)?"":`<button class="btn soft" data-act="nbplus" data-v="${x.id}" title="Als Freund hinzufügen" aria-label="${esc(x.name)} als Freund hinzufügen">+</button>`}`}</li>`).join("")}</ul>${A.more?`<button class="btn alt wide" data-act="nbmore">Mehr zeigen</button>`:""}`)];}
     return["Nachbarn",tabs+`<h3>Freund hinzufügen</h3><div class="row nbadd"><input id="nbn" type="text" maxlength="16" placeholder="Nutzername" aria-label="Nutzername" autocapitalize="off" spellcheck="false"><button class="btn" data-act="nbadd">Hinzufügen</button></div><p class="muted">Bis zu 8 Freunde passen in deine Leiste. Namen mit <b>_Bot</b> am Ende sind Computer-Nachbarn, alle anderen sind echte Menschen.</p><h3>Andere Aquarien</h3>${!o?`<p class="muted">Wird geladen …</p>`:o.length?`<div class="nbs">${o.map(n=>`<button data-act="visit" data-v="${n.id}"><img data-u="${n.id}" alt="Aquarium von ${esc(n.name)}"><b>${esc(n.name)}</b></button>`).join("")}</div><button class="btn alt wide" data-act="nbmix">Andere zeigen</button>`:`<p>Noch ist niemand außer dir da. Lade Freunde ein!</p>`}`];
   };
