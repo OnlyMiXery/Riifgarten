@@ -31,9 +31,9 @@ const OPS={
   },
   take(o){if(!Array.isArray(o.ids)||o.ids.length>60)return false;for(const id of o.ids)for(const t of S.tanks){const i=(t.drops||[]).findIndex(c=>c.id===id);if(i>=0){S.coins+=t.drops[i].v;t.drops.splice(i,1);gain("coin");break;}}},
   box(o){const[f,t]=ID(o.f)?findFish(o.f):[];if(!f||isBaby(f))return false;if(o.in===true)intoBox(f,t);else outOfBox(f,t);},
-  deco(o){const t=S.tanks.find(t=>t.id===o.t);if(!t||!Array.isArray(o.d)||o.d.length>400)return false;for(const q of o.d){if(!Array.isArray(q))continue;const d=t.deco.find(d=>d.id===q[0]);if(!d||![q[1],q[2],q[3]].every(Number.isFinite))continue;d.x=clamp(q[1],60,1540);d.y=clamp(q[2],725,890);d.s=clamp(q[3],.5,1.9);d.flip=!!q[4];}},
+  deco(o){const t=S.tanks.find(t=>t.id===o.t);if(!t||!Array.isArray(o.d)||o.d.length>400)return false;for(const q of o.d){if(!Array.isArray(q))continue;const d=t.deco.find(d=>d.id===q[0]);if(!d||![q[1],q[2],q[3]].every(Number.isFinite))continue;d.s=clamp(q[3],.5,1.9);d.flip=!!q[4];if(isWand(d)){d.x=q[1];d.y=q[2];wandFit(d);continue;}d.x=clamp(q[1],60,1540);d.y=clamp(q[2],725,890);}},
   cut(o){const t=S.tanks.find(t=>t.id===o.t),d=t&&ID(o.d)?t.deco.find(d=>d.id===o.d):null;if(!d||cutPlant(d,15000)<0)return false;gain("cut");},
-  dstore(o){const t=S.tanks.find(t=>t.id===o.t),i=t?t.deco.findIndex(d=>d.id===o.id):-1;if(i<0)return false;const d=t.deco.splice(i,1)[0];S.store[d.k]=(S.store[d.k]||0)+1;},
+  dstore(o){const t=S.tanks.find(t=>t.id===o.t),i=t?t.deco.findIndex(d=>d.id===o.id):-1;if(i<0)return false;const d=t.deco.splice(i,1)[0];if(isWand(d))return;S.store[d.k]=(S.store[d.k]||0)+1;},
   sand(o){const t=S.tanks.find(t=>t.id===o.t);if(!t||typeof o.sp!=="string"||(o.sp&&o.sp.length!==GW*GH))return false;for(let i=0;i<o.sp.length;i++){const c=o.sp.charCodeAt(i)-48;if(c<0||c>SK.length||(c&&!S.sands[SK[c-1]]))return false;}if(o.sh!==undefined&&(typeof o.sh!=="string"||(o.sh&&o.sh.length!==HW*HH)))return false;const sh=o.sh===undefined?t.sh||"":o.sh;for(let i=0;i<sh.length;i++){const c=sh.charCodeAt(i)-48;if(c<0||c>HMAX/4)return false;}
     if((t.sp||"")===o.sp&&(t.sh||"")===sh)return;if(o.sp)t.sp=o.sp;else delete t.sp;if(sh)t.sh=sh;else delete t.sh;GRID.delete(t);HILL.delete(t);gain("sand");},
   fname(o){const[f]=ID(o.f)?findFish(o.f):[];if(!f)return false;f.name=label(o.v,16,"Fisch");},
