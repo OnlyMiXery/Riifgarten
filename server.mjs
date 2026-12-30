@@ -1,4 +1,4 @@
-/* Riffgarten-Server. Braucht nur Node.js, keine fremden Pakete. */
+/* Tanktown-Server. Braucht nur Node.js, keine fremden Pakete. */
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -6,7 +6,7 @@ import { randomBytes, randomUUID, createHash, scrypt as scryptCb, timingSafeEqua
 import { promisify } from "node:util";
 process.env.TZ = process.env.TZ && process.env.TZ !== "UTC" ? process.env.TZ : "Europe/Berlin";
 /* Startfehler verständlich melden, damit man sie im Render-Protokoll sofort findet */
-const stopp = m => { console.error("\n==============================\nRIFFGARTEN STOPP: " + m + "\n==============================\n"); process.exit(1); };
+const stopp = m => { console.error("\n==============================\nTANKTOWN STOPP: " + m + "\n==============================\n"); process.exit(1); };
 const { existsSync } = await import("node:fs");
 /* Die drei Seiten dürfen im Ordner public oder direkt neben server.mjs liegen */
 const seite = f => [new URL("./" + f, import.meta.url), new URL("./public/" + f, import.meta.url)].find(u => existsSync(u));
@@ -37,6 +37,7 @@ const CSP = `default-src 'none';script-src 'sha256-${createHash("sha256").update
 const PLAIN = "default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none';frame-ancestors 'none'";
 const mk = (t, csp) => { const b = Buffer.from(t); return { b, z: gzipSync(b, { level: 9 }), tag: `"${sha(b).slice(0, 24)}"`, csp }; };
 const PAGES = { "/": mk(page, CSP), "/impressum": mk(readFileSync(seite("impressum.html"), "utf8"), PLAIN), "/datenschutz": mk(readFileSync(seite("datenschutz.html"), "utf8"), PLAIN) };
+{ const n = seite("nutzungsbedingungen.html"); if (n) PAGES["/nutzungsbedingungen"] = mk(readFileSync(n, "utf8"), PLAIN); else console.warn("nutzungsbedingungen.html fehlt bei GitHub"); }
 const HEAD = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin", "Permissions-Policy": "camera=(),microphone=(),geolocation=(),payment=()", ...(PROD ? { "Strict-Transport-Security": "max-age=31536000" } : {}) };
 
 /* ---------- Bremsen gegen Ausprobieren und Überlastung ---------- */
@@ -52,8 +53,8 @@ async function hash(pw, salt, N = 32768) { if (waiting > 24) throw new Bad("Gera
 const makeHash = async pw => { const s = randomBytes(16); return `s1$${s.toString("hex")}$${(await hash(pw, s)).toString("hex")}`; };
 const DUMMY = await makeHash(randomUUID());
 async function check(pw, stored) { const [, s, h] = (stored || DUMMY).split("$"), a = await hash(pw, Buffer.from(s, "hex")), ok = timingSafeEqual(a, Buffer.from(h, "hex")); return ok && !!stored; }
-const COMMON = /^(.)\1+$|^(1234567890|0123456789|12345678910|passwort\d*|password\d*|qwertz\w*|qwerty\w*|riffgarten\d*|hallo\w{0,2}\d*|iloveyou\d*|abcdefghij\w*)$/i;
-const WEAK = /^(passwor[td]|qwert[zy]\w*|asdf\w*|yxcv\w*|abc\w{0,3}|hallo\w{0,4}|test\w{0,4}|admin\w{0,4}|login|geheim|schatz\w{0,3}|ichliebedich|iloveyou|letmein|welcome|willkommen|sommer|winter|herbst|fruehling|monkey|dragon|football|fussball|riffgarten|aquarium|minecraft|fortnite|pokemon|superman|batman|master|sunshine|princess|prinzessin)+$/;
+const COMMON = /^(.)\1+$|^(1234567890|0123456789|12345678910|passwort\d*|password\d*|qwertz\w*|qwerty\w*|riffgarten\d*|tanktown\d*|hallo\w{0,2}\d*|iloveyou\d*|abcdefghij\w*)$/i;
+const WEAK = /^(passwor[td]|qwert[zy]\w*|asdf\w*|yxcv\w*|abc\w{0,3}|hallo\w{0,4}|test\w{0,4}|admin\w{0,4}|login|geheim|schatz\w{0,3}|ichliebedich|iloveyou|letmein|welcome|willkommen|sommer|winter|herbst|fruehling|monkey|dragon|football|fussball|riffgarten|tanktown|aquarium|minecraft|fortnite|pokemon|superman|batman|master|sunshine|princess|prinzessin)+$/;
 const bare = p => p.toLowerCase().replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/^[\d\W_]+|[\d\W_]+$/g, "").replace(/0/g, "o").replace(/[1!]/g, "i").replace(/3/g, "e").replace(/[4@]/g, "a").replace(/[5$]/g, "s");
 function goodPw(pw, name) { if (typeof pw !== "string" || pw.length < 10 || pw.length > 128) throw new Bad("Das Passwort braucht 10 bis 128 Zeichen"); if (COMMON.test(pw) || WEAK.test(bare(pw)) || !bare(pw) && /^(\d{1,2}(\W?))\d{1,2}\2\d{2,4}$/.test(pw) || new Set(pw).size < 5 || pw.toLowerCase().includes(name.toLowerCase())) throw new Bad("Dieses Passwort ist zu leicht zu erraten"); return pw; }
 const goodName = n => { if (typeof n !== "string" || !/^[A-Za-z0-9_]{3,16}$/.test(n)) throw new Bad("Der Nutzername braucht 3 bis 16 Zeichen: Buchstaben, Zahlen und _"); return n; };
@@ -113,8 +114,8 @@ const OPEN = {
     if (b.website) throw new Bad("Das hat nicht geklappt"); if (b.ok !== true) throw new Bad("Bitte bestätige den Haken unten");
     const code = String(b.code || "").trim().slice(0, 100), same = x => !!x && timingSafeEqual(Buffer.from(sha(code)), Buffer.from(sha(x.trim()))), boss = !!adminName && String(b.name || "").toLowerCase() === adminName;
     if (boss && !same(E.ADMIN_CODE)) { if (!brake("inv" + c.ip, 8, 36e5) || !brake("invall", 40, 36e5)) slow(); throw new Bad(code ? "Der Admin-Code stimmt nicht" : "Für diesen Namen brauchst du den Admin-Code"); }
-    const name = goodName(b.name), pw = goodPw(b.pw, name); if (game.rude(name) || !boss && /^(admin|moderator|support|riffgarten|system)|_?bot$/i.test(name)) throw new Bad("Dieser Name ist nicht erlaubt");
-    if (!boss && !regOpen()) throw new Bad("Riffgarten ist zurzeit privat. Bitte frag die Person, die dir den Link gegeben hat.", 403);
+    const name = goodName(b.name), pw = goodPw(b.pw, name); if (game.rude(name) || !boss && /^(admin|moderator|support|riffgarten|tanktown|system)|_?bot$/i.test(name)) throw new Bad("Dieser Name ist nicht erlaubt");
+    if (!boss && !regOpen()) throw new Bad("Tanktown ist zurzeit privat. Bitte frag die Person, die dir den Link gegeben hat.", 403);
     if (!solved(b.puz, b.non)) throw new Bad("Die Sicherheitsprüfung ist abgelaufen. Bitte versuch es noch einmal."); if (!brake("reg" + c.ip, 5, DAY) || !brake("regall", 200, DAY)) throw new Bad("Heute wurden schon zu viele Konten angelegt. Bitte versuch es morgen noch einmal.", 429); if (await db.one("SELECT 1 x FROM users WHERE lname=?", [name.toLowerCase()])) throw new Bad("Dieser Name ist schon vergeben");
     const rec = newRec(), uid = id();
     try { await db.tx([["INSERT INTO users(id,name,lname,pw,rec,role,created,seen,state) VALUES(?,?,?,?,?,?,?,?,?)", [uid, name, name.toLowerCase(), await makeHash(pw), await makeHash(cleanRec(rec)), "", T(), T(), game.create()]], logS("neu", uid, {})]); } catch (e) { if (e instanceof Conflict) throw new Bad("Dieser Name ist schon vergeben"); throw e; }
@@ -263,4 +264,4 @@ const botCare = async () => { for (const [i, name] of game.bots()) try {
 server.maxConnections = 1500; server.headersTimeout = 15000; server.requestTimeout = 20000; server.keepAliveTimeout = 65000; server.maxRequestsPerSocket = 500;
 let ending = false; const end = async () => { if (ending) return; ending = true; server.close(); server.closeIdleConnections(); await flushAll(true); await db.close(); process.exit(0); }; process.on("SIGTERM", end); process.on("SIGINT", end);
 process.on("unhandledRejection", e => console.error("Fehler:", e && e.message));
-server.listen(PORT, () => console.log(`Riffgarten läuft auf Port ${PORT}${PROD ? "" : ": http://localhost:" + PORT}`));
+server.listen(PORT, () => console.log(`Tanktown läuft auf Port ${PORT}${PROD ? "" : ": http://localhost:" + PORT}`));
