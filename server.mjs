@@ -1,6 +1,6 @@
 /* Tanktown-Server. Braucht nur Node.js, keine fremden Pakete. */
 import http from "node:http";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { randomBytes, randomUUID, createHash, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
@@ -42,7 +42,21 @@ const PLAIN = "default-src 'none';style-src 'unsafe-inline';base-uri 'none';form
 const mk = (t, csp) => { const b = Buffer.from(t); return { b, z: gzipSync(b, { level: 9 }), tag: `"${sha(b).slice(0, 24)}"`, csp }; };
 const PAGES = { "/": mk(page, CSP), "/impressum": mk(readFileSync(seite("impressum.html"), "utf8"), PLAIN), "/datenschutz": mk(readFileSync(seite("datenschutz.html"), "utf8"), PLAIN) };
 { const n = seite("nutzungsbedingungen.html"); if (n) PAGES["/nutzungsbedingungen"] = mk(readFileSync(n, "utf8"), PLAIN); else console.warn("nutzungsbedingungen.html fehlt bei GitHub"); }
+PAGES["/spielen"] = PAGES["/"];
 const DOMAIN = E.SPIEL_DOMAIN ?? "tanktown.online";
+/* Öffentliche Startseite: steht unter "/" für alle, die nicht angemeldet sind. Das Spiel selbst liegt unter /spielen. Sie kommt ohne Skripte und ohne Google aus.
+   Fehlt start.html, zeigt "/" wie früher direkt das Spiel */
+const BILDER = {}, SEITE = "https://" + (DOMAIN || "tanktown.online");
+{ const n = seite("start.html"), START = "default-src 'none';style-src 'unsafe-inline';img-src 'self' data:;font-src data:;manifest-src 'self';base-uri 'none';form-action 'none';frame-ancestors 'none'";
+  if (n) {
+    const werte = { URL: SEITE, SCHRIFT: (html.match(/^@font-face\{font-family:RG;.*$/gm) || []).join("\n"), LOGO: (html.match(/<svg class="logo"[\s\S]*?<\/svg>/) || ["<strong>Tanktown</strong>"])[0], ARTEN: String(SPECIES.size) };
+    const t = readFileSync(n, "utf8").replace(/\{\{(\w+)\}\}/g, (m, k) => werte[k] ?? m).replace("</title>", `</title><meta name="google-adsense-account" content="ca-${ADS}">` + app.HEADTAGS);
+    PAGES["/"] = { ...mk(t, START), start: true };
+  } else console.warn("start.html fehlt bei GitHub, die Startseite zeigt direkt das Spiel");
+  const ordner = here("./start/"); if (existsSync(ordner)) for (const f of readdirSync(ordner)) { const type = { webp: "image/webp", jpg: "image/jpeg", png: "image/png" }[f.split(".").pop()]; if (type) BILDER["/start/" + f] = { type, cache: "public, max-age=86400", b: readFileSync(new URL(f, ordner)) }; }
+  BILDER["/sitemap.xml"] = { type: "application/xml; charset=utf-8", cache: "public, max-age=3600", b: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SEITE}/</loc></url></urlset>`) };
+  BILDER["/robots.txt"] = { type: "text/plain; charset=utf-8", cache: "public, max-age=3600", b: Buffer.from(`User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${SEITE}/sitemap.xml\n`) }; }
+const angemeldet = q => new RegExp("(?:^|;\\s*)" + COOKIE + "=[\\w-]{43}(?:;|$)").test(q.headers.cookie || "");
 const HEAD = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin", "Permissions-Policy": "camera=(),microphone=(),geolocation=(),payment=()", ...(PROD ? { "Strict-Transport-Security": "max-age=31536000" } : {}) };
 
 /* ---------- Bremsen gegen Ausprobieren und Überlastung ---------- */
@@ -245,8 +259,9 @@ const server = http.createServer({ maxHeaderSize: 8192 }, async (q, res) => {
     if (DOMAIN && (q.method === "GET" || q.method === "HEAD") && Object.hasOwn(PAGES, path) && /\.onrender\.com$/i.test(q.headers.host || "")) return res.writeHead(302, { Location: "https://" + DOMAIN + path, "Cache-Control": "no-store", ...HEAD }).end();
     const ip = ipOf(q); if (!brake("ip" + ip, 240, 6e4)) return out(q, res, 429, JSON.stringify({ error: "Zu viele Anfragen" }));
     if (busy > 150) return out(q, res, 503, JSON.stringify({ error: "Gerade ist sehr viel los. Bitte versuch es gleich noch einmal." })); busy++; let once = true; res.on("close", () => { if (once) { once = false; busy--; } });
+    if ((q.method === "GET" || q.method === "HEAD") && Object.hasOwn(BILDER, path)) { const a = BILDER[path]; return res.writeHead(200, { "Content-Type": a.type, "Cache-Control": a.cache, "Content-Length": a.b.length, ...HEAD, ...(path === "/start/teilen.jpg" ? { "Cross-Origin-Resource-Policy": "cross-origin" } : {}) }).end(q.method === "HEAD" ? undefined : a.b); }
     if (q.method === "GET" && q.headers["if-none-match"] === undefined && !brake("pg" + ip, 40, 6e4)) return res.writeHead(429, { "Content-Type": "text/plain; charset=utf-8", ...HEAD }).end("Zu viele Aufrufe. Bitte warte eine Minute.");
-    if (q.method === "GET" || q.method === "HEAD") { const a = path === "/ads.txt" ? { type: "text/plain; charset=utf-8", cache: "public, max-age=3600", b: ADSTXT } : Object.hasOwn(app.ASSETS, path) ? app.ASSETS[path] : null; if (a) return res.writeHead(200, { "Content-Type": a.type, "Cache-Control": a.cache, "Content-Length": a.b.length, ...HEAD }).end(q.method === "HEAD" ? undefined : a.b); const p = Object.hasOwn(PAGES, path) ? PAGES[path] : null; if (!p) return res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", ...HEAD }).end("Nicht gefunden"); const h = { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": p.csp, "Cache-Control": "no-cache", ...(reg === -1 ? {} : { "X-Robots-Tag": "noindex, nofollow" }), ETag: p.tag, Vary: "Accept-Encoding", ...HEAD, "Referrer-Policy": "strict-origin-when-cross-origin" }; if (q.headers["if-none-match"] === p.tag) return res.writeHead(304, h).end(); const z = /\bgzip\b/.test(q.headers["accept-encoding"] || ""); if (z) h["Content-Encoding"] = "gzip"; return res.writeHead(200, h).end(q.method === "HEAD" ? undefined : z ? p.z : p.b); }
+    if (q.method === "GET" || q.method === "HEAD") { const a = path === "/ads.txt" ? { type: "text/plain; charset=utf-8", cache: "public, max-age=3600", b: ADSTXT } : Object.hasOwn(app.ASSETS, path) ? app.ASSETS[path] : null; if (a) return res.writeHead(200, { "Content-Type": a.type, "Cache-Control": a.cache, "Content-Length": a.b.length, ...HEAD }).end(q.method === "HEAD" ? undefined : a.b); const p = Object.hasOwn(PAGES, path) ? PAGES[path].start && angemeldet(q) ? PAGES["/spielen"] : PAGES[path] : null; if (!p) return res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", ...HEAD }).end("Nicht gefunden"); const h = { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": p.csp, "Cache-Control": "no-cache", ...(reg === -1 ? {} : { "X-Robots-Tag": "noindex, nofollow" }), ETag: p.tag, Vary: path === "/" ? "Accept-Encoding, Cookie" : "Accept-Encoding", ...HEAD, "Referrer-Policy": "strict-origin-when-cross-origin" }; if (q.headers["if-none-match"] === p.tag) return res.writeHead(304, h).end(); const z = /\bgzip\b/.test(q.headers["accept-encoding"] || ""); if (z) h["Content-Encoding"] = "gzip"; return res.writeHead(200, h).end(q.method === "HEAD" ? undefined : z ? p.z : p.b); }
     if (q.method !== "POST" || !path.startsWith("/api/")) return res.writeHead(405, HEAD).end();
     /* Schutz gegen Anfragen, die eine fremde Webseite im Namen des Spielers schickt */
     let o = null; try { o = q.headers.origin && new URL(q.headers.origin).host; } catch { o = "?"; } if (q.headers["x-riff"] !== "1" || !/^application\/json\b/.test(q.headers["content-type"] || "") || (o !== null && o !== undefined && o !== q.headers.host)) throw new Bad("Nicht erlaubt", 403);

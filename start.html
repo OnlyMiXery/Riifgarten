@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tanktown – Aquarium-Spiel im Browser: Fische züchten, tauschen, besuchen</title>
+<meta name="description" content="Tanktown ist ein kostenloses Aquarium-Spiel im Browser. Züchte Fische mit eigenen Mustern, richte dein Becken ein, handle auf dem Fischmarkt und hilf deinen Nachbarn.">
+<link rel="canonical" href="{{URL}}/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="de_DE">
+<meta property="og:site_name" content="Tanktown">
+<meta property="og:title" content="Tanktown – dein Aquarium im Browser">
+<meta property="og:description" content="Züchte Fische mit eigenen Mustern, richte dein Becken ein und besuche deine Nachbarn.">
+<meta property="og:url" content="{{URL}}/">
+<meta property="og:image" content="{{URL}}/start/teilen.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+{{SCHRIFT}}
+:root{color-scheme:dark;--tief:#06323d;--wasser:#0d5566;--hell:#eef8f8;--sand:#f0d79a;--tinte:#12363b;--rot:#d9482f;--gold:#f2c766}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--tief);color:var(--hell);font:500 17px/1.6 RG,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.1;font-weight:700;text-wrap:balance}
+h1{font-size:clamp(2.1rem,4.6vw,3.25rem)}h2{font-size:clamp(1.75rem,3.6vw,2.6rem)}h3{font-size:1.25rem;line-height:1.25}
+p{margin:0;max-width:60ch}img{display:block;max-width:100%;height:auto}a{color:inherit}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:6px}
+.halt{width:100%;max-width:1240px;margin:0 auto;padding-inline:max(5vw,18px)}
+.band{padding-block:clamp(52px,7vw,96px)}
+.knopf{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:12px 28px;border-radius:18px;font-weight:700;font-size:1.0625rem;text-decoration:none;color:#fff;background:linear-gradient(#d9482f,#b8341d);box-shadow:inset 0 1px 0 #ffffff73,0 4px 0 #7c2010,0 8px 16px #02141b66}
+.knopf:hover{filter:brightness(1.08)}.knopf:active{transform:translateY(3px);box-shadow:inset 0 2px 4px #0005}
+.knopf.zwei{background:#06323dd9;box-shadow:inset 0 0 0 2px var(--gold),0 4px 0 #0005}
+.knoepfe{display:flex;flex-wrap:wrap;gap:14px}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.held{position:relative;isolation:isolate;min-height:min(92vh,860px);display:flex;flex-direction:column;overflow:hidden}
+.held>picture img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:70% 100%;z-index:-2}
+.held::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#06323dd9,#06323d00 130px),linear-gradient(90deg,#06323df2 0,#06323dd9 36%,#06323d00 66%)}
+.kopf{display:flex;justify-content:flex-end;gap:6px 24px;padding-block:18px;font-weight:600}
+.kopf a{text-decoration:none;padding:10px 0;text-shadow:0 1px 6px #06323d}.kopf a:hover{text-decoration:underline;text-underline-offset:6px}
+.held .text{flex:1;display:flex;flex-direction:column;justify-content:center;gap:20px;padding-bottom:9vh}
+.held .text>*{max-width:530px}
+.held .logo{width:min(100%,400px);height:auto;margin-left:-8px}
+.held p{font-size:1.125rem}.held small{font-size:.9375rem;color:#d5ebec}
+@media(max-width:760px){
+.held{min-height:0;background:linear-gradient(#0d5566,#0f6a7d)}.held::before{display:none}
+.held>picture img{position:static;aspect-ratio:1;height:auto;object-position:60% 100%;-webkit-mask:linear-gradient(transparent,#000 22%);mask:linear-gradient(transparent,#000 22%)}
+.held>picture{order:3;margin-top:-6px}.held .text{padding-bottom:0;gap:16px;position:relative;z-index:1}.held .logo{width:min(82%,320px)}
+.kopf{justify-content:space-between;font-size:.9375rem}.held .knopf{flex:1 1 100%}}
+</style>
+<header class="held">
+<nav class="halt kopf" aria-label="Seite"><a href="#zucht">Zucht</a><a href="#alltag">Alltag</a><a href="#nachbarn">Nachbarn</a><a href="#fragen">Fragen</a></nav>
+<div class="halt text">
+{{LOGO}}
+<h1>Züchte Fische, die sonst keiner hat</h1>
+<p>Tanktown ist ein Aquarium-Spiel für den Browser. Du startest mit drei kleinen Fischen und machst daraus dein eigenes Riff.</p>
+<div class="knoepfe"><a class="knopf" href="/spielen#neu">Kostenlos anfangen</a><a class="knopf zwei" href="/spielen">Anmelden</a></div>
+<small>Nichts zu installieren. Name und Passwort reichen, eine E-Mail-Adresse brauchst du nicht.</small>
+</div>
+<picture><source media="(max-width:760px)" srcset="/start/hoch.webp"><img src="/start/breit.webp" width="1920" height="1080" alt="Ein Becken in Tanktown mit bunt gemusterten Fischen, Korallen und einer Sandburg"></picture>
+</header>
+
+<main>
+<style>
+#zucht{background:var(--sand);color:var(--tinte)}
+#zucht .halt{display:grid;gap:clamp(28px,4vw,48px)}
+.kopfzeile{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 48px;align-items:end}
+.paar figure{align-self:end}.paar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1.35fr);align-items:center;gap:clamp(8px,2vw,28px);text-align:center}
+.paar figure{margin:0}.paar img{margin:0 auto;max-height:250px;object-fit:contain;filter:drop-shadow(0 12px 10px #7a541c55)}
+.paar figcaption{margin-top:10px;font-weight:700;font-size:1.125rem}.paar figcaption span{display:block;font-weight:500;font-size:.9375rem}
+.paar b{font-size:clamp(1.75rem,4vw,3rem);color:#a8341d}
+.fakten{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 40px;margin:0}
+.fakten dt{font-weight:700;font-size:clamp(1.5rem,2.6vw,2rem);line-height:1.15}.fakten dd{margin:4px 0 0}
+@media(max-width:760px){.kopfzeile,.fakten{grid-template-columns:minmax(0,1fr)}
+.paar{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.paar b.gleich,.paar .kind{grid-column:1/-1}.paar .kind img{width:80%}}
+</style>
+<section class="band" id="zucht"><div class="halt">
+<div class="kopfzeile"><h2>Zwei Fische in die Brutbox, dann heißt es warten</h2><p>Jeder Fisch bekommt eigene Farben und ein eigenes Muster. Passen zwei Arten zusammen, kann daraus eine dritte entstehen, die es in keinem Laden gibt.</p></div>
+<div class="paar">
+<figure><img src="/start/guppy.webp" width="424" height="222" alt="Guppy" loading="lazy"><figcaption>Guppy</figcaption></figure><b>+</b>
+<figure><img src="/start/gold.webp" width="460" height="288" alt="Goldfisch" loading="lazy"><figcaption>Goldfisch</figcaption></figure><b class="gleich">=</b>
+<figure class="kind"><img src="/start/schleier.webp" width="460" height="275" alt="Schleierkoi" loading="lazy"><figcaption>Schleierkoi<span>selten, nur durch Zucht</span></figcaption></figure>
+</div>
+<dl class="fakten">
+<div><dt>{{ARTEN}} Arten</dt><dd>von gewöhnlich bis legendär. Dein Zuchtbaum wächst mit jeder, die du entdeckst.</dd></div>
+<div><dt>1 bis 10 Tage</dt><dd>dauert es, bis ein Ei schlüpft. Je seltener die Art, desto länger. Das erste Ei ist schon nach 12 Stunden so weit.</dd></div>
+<div><dt>4 Mutationen</dt><dd>Goldglanz, Leuchtend, Albino und Regenbogen tauchen ab und zu einfach so auf.</dd></div>
+</dl>
+</div></section>
+
+<style>
+#arten{background:var(--wasser);padding-bottom:clamp(36px,5vw,64px)}
+#arten ul{list-style:none;margin:28px 0 0;padding:0 max(5vw,18px) 18px;display:flex;gap:clamp(22px,3vw,44px);overflow-x:auto;scroll-snap-type:x proximity;scrollbar-color:var(--gold) transparent}
+@media(min-width:1240px){#arten ul{padding-inline:max(18px,calc((100vw - 1240px)/2 + 5vw))}}
+#arten li{flex:0 0 clamp(150px,19vw,220px);scroll-snap-align:center;text-align:center}
+#arten img{height:150px;width:100%;object-fit:contain;filter:drop-shadow(0 10px 8px #03181f80)}
+#arten strong{display:block;margin-top:12px;font-size:1.125rem}#arten span{color:var(--gold);font-size:.9375rem;font-weight:600}
+</style>
+<section class="band" id="arten"><div class="halt"><h2>Wer als Nächstes einzieht</h2></div>
+<ul tabindex="0" aria-label="Fische und ihr Level">
+<li><img src="/start/guppy.webp" alt="" loading="lazy"><strong>Guppy</strong><span>ab Level 1</span></li>
+<li><img src="/start/neon.webp" alt="" loading="lazy"><strong>Neonsalmler</strong><span>ab Level 1</span></li>
+<li><img src="/start/gold.webp" alt="" loading="lazy"><strong>Goldfisch</strong><span>ab Level 2</span></li>
+<li><img src="/start/clown.webp" alt="" loading="lazy"><strong>Clownfisch</strong><span>ab Level 3</span></li>
+<li><img src="/start/betta.webp" alt="" loading="lazy"><strong>Kampffisch</strong><span>ab Level 4</span></li>
+<li><img src="/start/doktor.webp" alt="" loading="lazy"><strong>Doktorfisch</strong><span>ab Level 5</span></li>
+<li><img src="/start/skalar.webp" alt="" loading="lazy"><strong>Skalar</strong><span>ab Level 6</span></li>
+<li><img src="/start/kugel.webp" alt="" loading="lazy"><strong>Kugelfisch</strong><span>ab Level 7</span></li>
+</ul></section>
+
+<style>
+#alltag .halt{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:clamp(28px,4vw,56px);align-items:center}
+#alltag img{border-radius:20px;border:2px solid #c1954a;box-shadow:0 24px 50px #0007}
+#alltag ul{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:14px}#alltag li strong{color:var(--gold)}
+@media(max-width:860px){#alltag .halt{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="alltag"><div class="halt">
+<img src="/start/spiel.webp" width="1280" height="720" alt="Das Spiel mit Werkzeugen am Rand, Münzstand und Brutbox" loading="lazy">
+<div><h2>Eine Viertelstunde am Tag genügt</h2>
+<ul>
+<li><strong>Füttern:</strong> Wer satt ist, lässt Münzen fallen. Auch dann, wenn das Spiel zu ist.</li>
+<li><strong>Putzen:</strong> Algen weg, Wasserwert im Blick, dann bleiben alle gesund.</li>
+<li><strong>Einrichten:</strong> Korallen, Pflanzen, Burg, Sand, Licht und Kulisse stellst du selbst zusammen.</li>
+<li><strong>Eintauchen:</strong> In der 3D-Ansicht schwimmst du mitten durch dein Becken.</li>
+</ul></div>
+</div></section>
+
+<style>
+#nachbarn{background:#0f6d6b}
+#nachbarn .drei{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 48px;margin-top:32px}
+#nachbarn h3{color:var(--sand);margin-bottom:8px;font-size:1.5rem}
+@media(max-width:760px){#nachbarn .drei{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="nachbarn"><div class="halt"><h2>Schau bei den Nachbarn vorbei</h2>
+<div class="drei">
+<div><h3>Besuchen und helfen</h3><p>Jedes Becken steht offen. Füttere die Fische deiner Freunde, putz mit und verdien dir dabei ein paar Münzen.</p></div>
+<div><h3>Fischmarkt</h3><p>Ab Level 2 bietest du deine Zucht zum eigenen Preis an. Was ein Muster wert ist, entscheiden die Spieler.</p></div>
+<div><h3>Tauschen</h3><p>Ein Fisch gegen einen anderen, auf Wunsch mit Münzen dazu. Bis dein Gegenüber antwortet, liegt dein Angebot sicher als Pfand.</p></div>
+</div></div></section>
+
+<style>
+#fragen{background:var(--sand);color:var(--tinte)}
+#fragen .halt{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.8fr);gap:24px 56px}
+details{border-bottom:2px solid #c39d58}summary{cursor:pointer;padding:16px 0;font-weight:700;font-size:1.125rem}details p{padding:0 0 20px}
+@media(max-width:760px){#fragen .halt{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="fragen"><div class="halt"><h2>Gut zu wissen</h2><div>
+<details open><summary>Kostet Tanktown etwas?</summary><p>Nein. Das Spiel ist kostenlos und soll sich über Werbung tragen. Münzen und Fische gibt es nur im Spiel, echtes Geld kannst du nicht ausgeben.</p></details>
+<details><summary>Auf welchen Geräten läuft es?</summary><p>In einem aktuellen Browser auf PC, Tablet und Handy. Wenn du magst, legst du es dir als App auf den Startbildschirm. Dein Spielstand liegt auf dem Server und ist überall derselbe.</p></details>
+<details><summary>Welche Daten braucht ihr?</summary><p>Einen Nutzernamen und ein Passwort. Dein Konto löschst du jederzeit selbst in den Einstellungen. Alles Weitere steht im <a href="/datenschutz">Datenschutz</a>.</p></details>
+<details><summary>Ab welchem Alter?</summary><p>Unter 16 Jahren brauchst du das Einverständnis deiner Eltern.</p></details>
+<details><summary>Was passiert, wenn ich ein paar Tage nicht da bin?</summary><p>Nach etwa einem Tag sind deine Fische hungrig. Bist du länger weg, schalte vorher den Urlaubsmodus ein: Dann steht die Zeit im Becken still und niemand hungert.</p></details>
+</div></div></section>
+</main>
+
+<style>
+.ende{text-align:center}.ende .halt{display:grid;justify-items:center;gap:22px}.ende .logo{width:min(80%,340px);height:auto}
+footer{background:#04242c;padding-block:22px}footer .halt{display:flex;flex-wrap:wrap;gap:4px 26px;font-size:.9375rem}footer a{padding:10px 0}footer .halt a:last-child{margin-left:auto}
+@media(max-width:760px){footer .halt a:last-child{margin-left:0}}
+</style>
+<section class="band ende"><div class="halt"><h2>Deine ersten drei Fische haben schon Hunger</h2><a class="knopf" href="/spielen#neu">Kostenlos anfangen</a></div></section>
+<footer><div class="halt"><a href="/impressum">Impressum</a><a href="/datenschutz">Datenschutz</a><a href="/nutzungsbedingungen">Nutzungsbedingungen</a><a href="https://loungevr.site">Mehr Spiele bei Lounge VR</a></div></footer>
+</body>
+</html>
