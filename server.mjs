@@ -38,6 +38,7 @@ const PLAIN = "default-src 'none';style-src 'unsafe-inline';base-uri 'none';form
 const mk = (t, csp) => { const b = Buffer.from(t); return { b, z: gzipSync(b, { level: 9 }), tag: `"${sha(b).slice(0, 24)}"`, csp }; };
 const PAGES = { "/": mk(page, CSP), "/impressum": mk(readFileSync(seite("impressum.html"), "utf8"), PLAIN), "/datenschutz": mk(readFileSync(seite("datenschutz.html"), "utf8"), PLAIN) };
 { const n = seite("nutzungsbedingungen.html"); if (n) PAGES["/nutzungsbedingungen"] = mk(readFileSync(n, "utf8"), PLAIN); else console.warn("nutzungsbedingungen.html fehlt bei GitHub"); }
+const DOMAIN = E.SPIEL_DOMAIN ?? "tanktown.online";
 const HEAD = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin", "Permissions-Policy": "camera=(),microphone=(),geolocation=(),payment=()", ...(PROD ? { "Strict-Transport-Security": "max-age=31536000" } : {}) };
 
 /* ---------- Bremsen gegen Ausprobieren und Überlastung ---------- */
@@ -236,6 +237,8 @@ let busy = 0;
 const server = http.createServer({ maxHeaderSize: 8192 }, async (q, res) => {
   try {
     const path = (q.url || "/").split("?")[0]; if (path === "/healthz") return res.writeHead(200, { "Content-Type": "text/plain", ...HEAD }).end("ok");
+    /* Alte Render-Adresse: Seiten gehen auf die richtige Domain, laufende Spiele speichern dort noch fertig */
+    if (DOMAIN && (q.method === "GET" || q.method === "HEAD") && Object.hasOwn(PAGES, path) && /\.onrender\.com$/i.test(q.headers.host || "")) return res.writeHead(302, { Location: "https://" + DOMAIN + path, "Cache-Control": "no-store", ...HEAD }).end();
     const ip = ipOf(q); if (!brake("ip" + ip, 240, 6e4)) return out(q, res, 429, JSON.stringify({ error: "Zu viele Anfragen" }));
     if (busy > 150) return out(q, res, 503, JSON.stringify({ error: "Gerade ist sehr viel los. Bitte versuch es gleich noch einmal." })); busy++; let once = true; res.on("close", () => { if (once) { once = false; busy--; } });
     if (q.method === "GET" && q.headers["if-none-match"] === undefined && !brake("pg" + ip, 40, 6e4)) return res.writeHead(429, { "Content-Type": "text/plain; charset=utf-8", ...HEAD }).end("Zu viele Aufrufe. Bitte warte eine Minute.");
